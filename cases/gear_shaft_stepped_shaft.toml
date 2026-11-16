@@ -53,6 +53,15 @@ weibull_x0 = 0.02
 weibull_theta = 4.459
 weibull_b = 1.483
 
+# Key sizing (Shigley sec. 7-7): the standard key for the shaft diameter at each
+# gear, and the key length its torque needs. Remove this section to skip it.
+[keys]
+type = "square"                  # square | rectangular
+#standard = "inch"               # inch | metric; defaults to inch for Imperial, metric for SI
+yield_strength = 54e3            # psi, key stock (1018 cold drawn); defaults to the shaft's
+#factor_of_safety = 2            # defaults to [design] target_factor_of_safety
+#max_length_ratio = 1.5          # keys longer than this multiple of the shaft diameter are flagged
+
 # Shoulders are found from diameter steps between [[geometry]] segments. On the
 # segment AFTER a shoulder you may add:
 # fillet_radius = 0.03   # shoulder fillet radius; default assumes a sharp r = 0.02 d

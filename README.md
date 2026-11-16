@@ -1,7 +1,7 @@
 # beam-stress-sim
 
 Stress analysis of a round, stepped shaft or beam: support reactions, internal loads,
-deflection, static stress, infinite-life fatigue and bearing selection. A case is one
+deflection, static stress, infinite-life fatigue, bearing selection and key sizing. A case is one
 TOML file; the solver works in SI and reports in the case's unit system (SI or Imperial).
 
 ## Run it
@@ -42,11 +42,12 @@ Reading `solve_case` in `solver.py` top to bottom is the quickest way in.
 | 5 | `stress.py` | Nominal and principal stresses, MSST factor of safety, static sizing |
 | 6 | `fatigue.py` | Marin factors, stress concentration, fatigue criteria, fatigue sizing |
 | 7 | `bearings.py` | Minimum catalog C10 at each bearing support |
+| 8 | `keys.py` | Standard key and required key length at each gear |
 | Output | `report.py` | The terminal report |
 | | `plots/` | One module per group of figures: preview, diagrams, section, fatigue |
 | | `solver.py` | `solve_case`, `plot_case`, `run_case` and the `Solution` they pass around |
 
-Stages 6 and 7 only run when the case has a `[fatigue]` or `[bearings]` section.
+Stages 6, 7 and 8 only run when the case has a `[fatigue]`, `[bearings]` or `[keys]` section.
 
 From Python:
 

@@ -15,6 +15,7 @@ from .deflection import compute_deflection
 from .fatigue import compute_fatigue
 from .geometry import build_stations, prepare_geometry
 from .internal_loads import compute_internal_loads
+from .keys import compute_keys
 from .plots.diagrams import plot_diagrams
 from .plots.fatigue import plot_fatigue_diagram, plot_fatigue_fos
 from .plots.preview import plot_beam_preview
@@ -43,6 +44,7 @@ class Solution:
     section_stresses: list    # [sigma, tau, sigma_vm] on that grid
     fatigue: dict | None      # compute_fatigue output, when the case has [fatigue]
     bearings: dict | None     # compute_bearings output, when the case has [bearings]
+    keys: dict | None = None  # compute_keys output, when the case has [keys]
 
     @property
     def critical_x(self):
@@ -85,8 +87,13 @@ def solve_case(case):
     if case.get("bearings") is not None:
         bearings = compute_bearings(case, all_loads)
 
+    # Stage 8: keys for the gears (optional)
+    keys = None
+    if case.get("keys") is not None:
+        keys = compute_keys(case, all_loads)
+
     return Solution(case, x_arr, all_loads, results, stresses, fos_msst, critical_idx,
-                    (Y, Z), section_stresses, fatigue, bearings)
+                    (Y, Z), section_stresses, fatigue, bearings, keys)
 
 
 def plot_case(solution):

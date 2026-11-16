@@ -77,6 +77,7 @@ def _(case_picker, contextlib, io, patch, plt, sim):
     report_text = _stdout.getvalue()
     x_arr, stresses, fos_msst = solution.x, solution.stresses, solution.fos_msst
     critical_idx, fatigue, bearings = solution.critical_idx, solution.fatigue, solution.bearings
+    keys = solution.keys
 
     # Cases without [fatigue] stop after "section".
     figures = dict(zip(sim.FIGURE_NAMES, _figures))
@@ -87,6 +88,7 @@ def _(case_picker, contextlib, io, patch, plt, sim):
         fatigue,
         figures,
         fos_msst,
+        keys,
         report_text,
         stresses,
         x_arr,
@@ -528,6 +530,69 @@ def _(bearings, case, mo, quantity, sim):
     | Bearing at x | Radial load | Design load a<sub>f</sub>F | Minimum C<sub>10</sub> |
     |---|---|---|---|
     {_rows}
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(keys, mo):
+    mo.stop(
+        keys is None,
+        mo.md("""
+    ## 8. Keys
+
+    This case has no `[keys]` section, so no keys are sized.
+    """),
+    )
+    mo.md(r"""
+    ## 8. Keys
+
+    Each gear is fixed to the shaft by a parallel key. The key cross-section $w \times h$
+    is the standard size for the shaft diameter $d$ at the gear, so only its length is
+    designed. The gear torque $T$ acts on the key as a force at the shaft surface:
+
+    $$F = \frac{T}{d/2}$$
+
+    The key can fail by shearing across its width, or by crushing where it bears on the
+    side of the keyseat. With factor of safety $n$, and $h_e$ the key height engaged in
+    one part (half the key for inch keys):
+
+    $$L_{shear} = \frac{F\,n}{w\,S_{sy}}, \quad S_{sy} = 0.577\,S_y, \qquad
+      L_{crush} = \frac{F\,n}{h_e\,S_y}$$
+
+    Crushing uses the weaker of the key and shaft yield strengths. The minimum key length
+    is the larger of the two. A key longer than about $1.5\,d$ twists and stops sharing
+    load along its length, so those are flagged.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(case, keys, mo, quantity, sim):
+    mo.stop(keys is None)
+    _settings = case["keys"]
+
+    def _length(_row, _name):
+        return quantity(_row[_name], "diameter") if _name in _row else "-"
+
+    _rows = "\n".join(
+        f"| {quantity(_r['position'], 'length')} | {_r['gear']} | {quantity(_r['diameter'], 'diameter')} "
+        f"| {quantity(_r['torque'], 'moment')} | {_r['key']['designation'] if _r['key'] else '-'} "
+        f"| {_length(_r, 'L_shear')} | {_length(_r, 'L_crushing')} | **{_length(_r, 'L_required')}** "
+        f"| {quantity(_r['L_max'], 'diameter')} | {_r['status']} |"
+        for _r in keys["keys"]
+    )
+    mo.md(f"""
+    {_settings["type"].capitalize()} keys in {_settings["standard"]} sizes, with
+    S<sub>y</sub> = {quantity(_settings["yield_strength"], "stress")} and
+    n = {sim.format_number(_settings["factor_of_safety"])}.
+
+    | Gear at x | Gear | Shaft d | Torque | Key w × h | L shear | L crushing | Minimum length | Maximum length | Status |
+    |---|---|---|---|---|---|---|---|---|---|
+    {_rows}
+
+    The keyseat is also a stress raiser. The fatigue stage only includes it if the case
+    sets `kf` / `kfs` at the gear.
     """)
     return
 

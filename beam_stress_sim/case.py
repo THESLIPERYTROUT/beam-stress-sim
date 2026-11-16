@@ -9,6 +9,7 @@ from .units import INPUT_UNITS, POWER_UNITS
 from .loads import MESH_DIRECTIONS
 from .fatigue import FATIGUE_CRITERIA, SURFACE_FINISH
 from .bearings import BEARING_DEFAULTS, BEARING_EXPONENTS
+from .keys import DEFAULT_MAX_LENGTH_RATIO, KEY_STANDARDS, KEY_TYPES
 
 # Case files shipped with the repo, next to the package.
 CASES_DIR = Path(__file__).resolve().parent.parent / "cases"
@@ -18,6 +19,7 @@ FATIGUE_KEYS = {"criterion", "surface_finish", "reliability", "temperature",
                 "endurance_limit", "torque_alternating_fraction"}
 BEARING_KEYS = {"design_life", "speed", "reliability", "application_factor", "type",
                 *BEARING_DEFAULTS}
+KEY_KEYS = {"type", "standard", "yield_strength", "factor_of_safety", "max_length_ratio"}
 
 
 def _require(table, key, section):
@@ -126,6 +128,36 @@ def load_bearing_settings(table, loads):
         "type": bearing_type,
         **values,
     }
+
+
+def load_key_settings(table, unit_system, yield_strength, target_fos):
+    """Validate the optional [keys] section; the key yield strength is converted to SI."""
+    if not isinstance(table, dict):
+        raise ValueError("Use a [keys] table for key settings")
+    unknown = set(table) - KEY_KEYS
+    if unknown:
+        raise KeyError(f"[keys] has unknown key(s): {', '.join(sorted(unknown))} "
+                       f"(expected {', '.join(sorted(KEY_KEYS))})")
+    key_type = str(table.get("type", "square")).strip().casefold()
+    if key_type not in KEY_TYPES:
+        raise ValueError(f"[keys] type must be one of {', '.join(KEY_TYPES)}")
+    standard = str(table.get("standard", "inch" if unit_system == "Imperial" else "metric")).strip().casefold()
+    if standard not in KEY_STANDARDS:
+        raise ValueError(f"[keys] standard must be one of {', '.join(KEY_STANDARDS)}")
+    # Key stock defaults to the shaft material and the case's design factor of safety.
+    key_yield = yield_strength
+    if "yield_strength" in table:
+        key_yield = float(table["yield_strength"]) * INPUT_UNITS[unit_system]["stress"]
+    if not key_yield > 0:
+        raise ValueError("[keys] yield_strength must be positive")
+    factor_of_safety = float(table.get("factor_of_safety", target_fos))
+    if not factor_of_safety > 0:
+        raise ValueError("[keys] factor_of_safety must be positive")
+    max_length_ratio = float(table.get("max_length_ratio", DEFAULT_MAX_LENGTH_RATIO))
+    if not max_length_ratio > 0:
+        raise ValueError("[keys] max_length_ratio must be positive")
+    return {"type": key_type, "standard": standard, "yield_strength": key_yield,
+            "factor_of_safety": factor_of_safety, "max_length_ratio": max_length_ratio}
 
 
 def load_case(path):
@@ -249,8 +281,13 @@ def load_case(path):
     if "bearings" in raw:
         bearings = load_bearing_settings(raw["bearings"], loads)
 
+    keys = None
+    if "keys" in raw:
+        keys = load_key_settings(raw["keys"], unit_system, yield_strength, target_fos)
+
     return {
         "bearings": bearings,
+        "keys": keys,
         "case_path": path,
         "unit_system": unit_system,
         "length": length,

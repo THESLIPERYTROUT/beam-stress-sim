@@ -165,6 +165,8 @@ def print_report(solution):
         print_fatigue_report(case, x_arr, fatigue, units)
     if bearings is not None:
         print_bearing_report(case, bearings, units)
+    if solution.keys is not None:
+        print_key_report(case, solution.keys, units)
     print("=" * 78 + "\n")
 
 
@@ -328,3 +330,49 @@ def print_bearing_report(case, bearings, units):
     ), [(units.number(b["position"], "length"), units.number(b["radial_load"], "force"),
          units.number(b["design_load"], "force"), units.number(b["C10"], "force"))
         for b in bearings["bearings"]], left_columns=())
+
+
+def print_key_report(case, keys, units):
+    """Key sizing block: standard key and required key length at each gear."""
+    settings = case["keys"]
+    ratio = format_number(settings["max_length_ratio"])
+    print("\n" + "-" * 78)
+    print(f"KEY SIZING - {settings['type']} keys, {settings['standard']} standard sizes")
+    print("  Key size follows the shaft diameter; length is the larger of the shear and\n"
+          "  crushing requirements for the gear torque.")
+    print("-" * 78)
+    print_table("KEY DESIGN INPUTS", ("Quantity", "Value", "Unit"), [
+        units.row("Key yield strength", settings["yield_strength"], "stress"),
+        units.row("Shaft yield strength", case["yield_strength"], "stress"),
+        units.row("Key factor of safety", settings["factor_of_safety"], "ratio"),
+        ("Maximum key length", ratio, "x shaft d"),
+    ])
+    if not keys["keys"]:
+        print("\n  No gears in this case, so there is nothing to key.")
+        return
+    length_unit, d_unit = units.labels["length"], units.labels["diameter"]
+
+    def cell(row, name, quantity="diameter"):
+        return units.number(row[name], quantity) if name in row else "-"
+
+    print_table("RECOMMENDED KEYS", (
+        f"x [{length_unit}]", "Gear", f"Shaft d [{d_unit}]", f"Torque [{units.labels['moment']}]",
+        "Key w x h", f"Keyseat depth [{d_unit}]", f"L shear [{d_unit}]", f"L crushing [{d_unit}]",
+        f"Min length [{d_unit}]", f"Max length [{d_unit}]", "Status",
+    ), [(
+        units.number(row["position"], "length"), row["gear"], units.number(row["diameter"], "diameter"),
+        units.number(row["torque"], "moment"),
+        row["key"]["designation"] if row["key"] else "-",
+        units.number(row["key"]["seat_depth"], "diameter") if row["key"] else "-",
+        cell(row, "L_shear"), cell(row, "L_crushing"), cell(row, "L_required"),
+        units.number(row["L_max"], "diameter"), row["status"],
+    ) for row in keys["keys"]], left_columns=(1, 4, 10))
+    statuses = {row["status"] for row in keys["keys"]}
+    if "TOO LONG" in statuses:
+        print(f"  TOO LONG: the key would be longer than {ratio} d. Use a stronger key material, two keys\n"
+              "  180 deg apart, a larger shaft diameter at the gear, or a spline.")
+    if "no standard key" in statuses:
+        print("  no standard key: the shaft diameter at that gear is outside the standard key table.")
+    print("  Keep the key no longer than the gear hub. The keyseat is a stress raiser that the\n"
+          "  fatigue stage does not add by itself: set kf / kfs at the gear (Shigley Table 7-1\n"
+          "  suggests 2.14 / 3.0 for an end-milled keyseat) to include it.")

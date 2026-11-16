@@ -16,6 +16,7 @@ from .case import (
     BEARING_KEYS,
     load_fatigue_settings,
     load_bearing_settings,
+    load_key_settings,
     load_case,
 )
 from .geometry import (
@@ -57,6 +58,7 @@ from .fatigue import (
     criterion_envelope,
 )
 from .bearings import BEARING_EXPONENTS, BEARING_DEFAULTS, required_c10, compute_bearings
+from .keys import compute_keys, required_key_length, standard_key
 from .report import (
     print_table,
     print_load_table,
@@ -65,6 +67,7 @@ from .report import (
     print_recommendations,
     print_fatigue_report,
     print_bearing_report,
+    print_key_report,
 )
 from .plots.style import OFF_SCALE_LIMIT, CRITERION_COLORS
 from .plots.preview import plot_beam_preview, edge_align, draw_gear_symbol
