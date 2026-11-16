@@ -1,5 +1,5 @@
 # Beam stress sim case file
-# Run with:  python beam_stress_sim.py beam_cases/pully_shaft.toml
+# Run with:  python -m beam_stress_sim cases/pully_shaft.toml
 
 [units]
 system = "Imperial"                # Imperial: in, lbf, lbf*in, psi, lbm/in^3, hp

@@ -1,0 +1,330 @@
+"""Terminal report: every result in the case's unit system."""
+
+import numpy as np
+
+from .units import ReportUnits, format_number
+from .geometry import section_at, section_indices
+from .reactions import validate_global_equilibrium
+from .stress import principal_stresses, required_diameter_msst
+from .fatigue import DEFAULT_FILLET_RATIO, FATIGUE_CRITERIA
+
+
+def print_table(title, headers, rows, left_columns=(0,)):
+    """Print aligned ASCII tables that also work in redirected output."""
+    rows = [tuple(str(cell) for cell in row) for row in rows]
+    widths = [max([len(header), *(len(row[i]) for row in rows)])
+              for i, header in enumerate(headers)]
+
+    def line(cells):
+        return "  " + "  ".join(
+            cell.ljust(width) if i in left_columns else cell.rjust(width)
+            for i, (cell, width) in enumerate(zip(cells, widths))
+        )
+
+    print(f"\n{title}")
+    print(line(headers))
+    print(line(["-" * width for width in widths]))
+    for row in rows:
+        print(line(row))
+
+
+def print_load_table(title, loads, units):
+    headers = ("Type", f"x [{units.labels['length']}]", *(
+        f"{axis} [{units.labels[quantity]}]"
+        for quantity, axes in (("force", ("Fx", "Fy", "Fz")),
+                               ("moment", ("Mx", "My", "Mz")))
+        for axis in axes
+    ))
+    rows = [
+        (load["type"], units.number(load["position"], "length"),
+         *(units.number(value, quantity)
+           for quantity in ("force", "moment") for value in load[quantity]))
+        for load in loads
+    ]
+    print_table(title, headers, rows)
+
+
+def debug_reactions(all_loads, loads, unit_system="SI"):
+    units = ReportUnits(unit_system)
+    print_load_table("APPLIED LOADS", loads, units)
+    print_load_table("REACTION COMPONENTS", [l for l in all_loads if l["type"] == "reaction"], units)
+    residuals = validate_global_equilibrium(all_loads)
+    print_table("EQUILIBRIUM RESIDUALS (expected near zero)", ("Quantity", "Value", "Unit"), [
+        units.row(name, value, "force" if name.startswith("sum_f") else "moment")
+        for name, value in residuals.items()
+    ])
+
+
+def print_report(solution):
+    """Print all results of a solved case together, in the case's selected unit system."""
+    case, x_arr, all_loads, results = solution.case, solution.x, solution.all_loads, solution.results
+    stresses, fos_msst, critical_idx = solution.stresses, solution.fos_msst, solution.critical_idx
+    section_stresses, fatigue, bearings = solution.section_stresses, solution.fatigue, solution.bearings
+    units = ReportUnits(case["unit_system"])
+    row = units.row
+    headers = ("Quantity", "Value", "Unit")
+    geometry = case["geometry"]
+    sigma, tau, sigma_vm = stresses
+    sigma_cs, tau_cs, _ = section_stresses
+    idx = critical_idx
+    critical_x = x_arr[idx]
+    target = case["target_factor_of_safety"]
+    bending = np.hypot(results["M_y"], results["M_z"])
+
+    print("\n" + "=" * 78)
+    print("BEAM STRESS ANALYSIS")
+    print("=" * 78)
+    print(f"  Case   : {case['case_path']}")
+    print(f"  Units  : {case['unit_system']} (terminal report)")
+    print(f"  Plots  : {case['unit_system']}, as labeled")
+    print("  Status : Global equilibrium verified")
+    print_table("CASE SUMMARY", headers, [
+        row("Beam length", case["length"], "length"),
+        row("Mesh spacing setting", case["mesh_density_factor"], "length"),
+        ("Mesh points", f"{len(x_arr):,}", "-"),
+        row("Young's modulus", case["material_properties"]["young_modulus"], "stress"),
+        row("Yield strength", case["yield_strength"], "stress"),
+        row("Target factor of safety", target, "ratio"),
+    ])
+    gears = [load for load in case["loads"] if load["type"] == "driving gear"]
+    if gears:
+        print_table("DRIVING GEARS", (
+            f"x [{units.labels['length']}]", f"Power [{units.labels['power']}]", "Speed [RPM]"
+        ), [(units.number(g["position"], "length"), units.number(g["power"], "power"),
+             format_number(g["speed"])) for g in gears], left_columns=())
+
+    print_load_table("APPLIED LOADS", case["loads"], units)
+    # Reactions are stored by degree of freedom; combine into one row per support.
+    reactions = {}
+    for load in all_loads:
+        if load["type"] != "reaction":
+            continue
+        reaction = reactions.setdefault(load["position"], {
+            "type": "reaction", "position": load["position"],
+            "force": np.zeros(3), "moment": np.zeros(3),
+        })
+        reaction["force"] += load["force"]
+        reaction["moment"] += load["moment"]
+    print_load_table("SUPPORT REACTIONS", list(reactions.values()), units)
+
+    peaks = []
+    for name, values in (("Bending M_y", results["M_y"]), ("Bending M_z", results["M_z"]),
+                         ("Resultant bending", bending), ("Torque T", results["T"])):
+        peak = np.argmax(np.abs(values))
+        peaks.append((*row(name, values[peak], "moment"), units.number(x_arr[peak], "length")))
+    print_table("PEAK INTERNAL MOMENTS (signed values at maximum magnitude)",
+                (*headers, f"x [{units.labels['length']}]"), peaks)
+
+    print_table("CRITICAL SECTION (minimum MSST/Tresca factor of safety)", headers, [
+        row("Position x", critical_x, "length"),
+        row("Current diameter", section_at(critical_x, geometry)["diameter"], "diameter"),
+        row("Von Mises stress", sigma_vm[idx], "stress"),
+        row("Normal stress sigma_x", sigma[idx], "stress"),
+        row("Torsional shear tau_xy", tau[idx], "stress"),
+        row("Factor of safety", fos_msst[idx], "ratio"),
+        row("Bending M_y", results["M_y"][idx], "moment"),
+        row("Bending M_z", results["M_z"][idx], "moment"),
+        row("Resultant bending", bending[idx], "moment"),
+        row("Torque T", results["T"][idx], "moment"),
+        row("Deflection y", results["delta_y"][idx], "deflection"),
+        row("Deflection z", results["delta_z"][idx], "deflection"),
+        row("Slope about y", results["theta_y"][idx], "slope"),
+        row("Slope about z", results["theta_z"][idx], "slope"),
+    ])
+    principal = principal_stresses(sigma[idx], tau[idx])
+    print_table("PRINCIPAL STRESSES (critical section, plane stress)", headers, [
+        row("Mohr circle center", principal["center"], "stress"),
+        row("Mohr circle radius / max shear", principal["radius"], "stress"),
+        row("Principal stress sigma_1", principal["sigma_1"], "stress"),
+        row("Principal stress sigma_2", principal["sigma_2"], "stress"),
+        row("Principal angle (2D)", principal["theta_p"], "angle"),
+    ])
+    tau_torsion_max = np.nanmax(np.abs(tau_cs))
+    tau_msst_max = np.nanmax(np.hypot(sigma_cs / 2, tau_cs))
+    section_fos = case["yield_strength"] / (2 * tau_msst_max) if tau_msst_max > 0 else np.inf
+    print_table("CROSS-SECTION GRID CHECK (critical section)", headers, [
+        row("Maximum torsional shear", tau_torsion_max, "stress"),
+        row("Maximum MSST/Tresca shear", tau_msst_max, "stress"),
+        row("Estimated factor of safety", section_fos, "ratio"),
+    ])
+
+    d_required = required_diameter_msst(bending, results["T"], case["yield_strength"], target)
+    required_idx = np.argmax(d_required)
+    required_x = x_arr[required_idx]
+    print_table("DIAMETER SIZING (MSST/Tresca)", headers, [
+        row("Target factor of safety", target, "ratio"),
+        row("Governing position x", required_x, "length"),
+        row("Required diameter", d_required[required_idx], "diameter"),
+        row("Current diameter", section_at(required_x, geometry)["diameter"], "diameter"),
+        row("Current factor of safety", fos_msst[required_idx], "ratio"),
+        row("Torque at sizing section", results["T"][required_idx], "moment"),
+    ])
+    print_recommendations("DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)",
+                          x_arr, geometry, fos_msst, d_required, target, units)
+    if fatigue is not None:
+        print_fatigue_report(case, x_arr, fatigue, units)
+    if bearings is not None:
+        print_bearing_report(case, bearings, units)
+    print("=" * 78 + "\n")
+
+
+def print_recommendations(title, x_arr, geometry, fos, d_required, target, units):
+    """Per-segment diameter changes where the sampled FOS is below the target."""
+    sec_idx = section_indices(x_arr, geometry)
+    recommendations = []
+    for i, seg in enumerate(geometry):
+        below_target = (sec_idx == i) & (fos < target)
+        if not np.any(below_target):
+            continue
+        indices = np.flatnonzero(below_target)
+        worst = indices[np.argmin(fos[indices])]
+        recommended = np.max(d_required[indices])
+        recommendations.append((
+            units.number(x_arr[indices[0]], "length"), units.number(x_arr[indices[-1]], "length"),
+            units.number(seg["diameter"], "diameter"), units.number(recommended, "diameter"),
+            units.number(recommended - seg["diameter"], "diameter"),
+            format_number(fos[worst]), units.number(x_arr[worst], "length"),
+        ))
+    if recommendations:
+        length_unit, diameter_unit = units.labels["length"], units.labels["diameter"]
+        print_table(title, (
+            f"From [{length_unit}]", f"To [{length_unit}]", f"Current [{diameter_unit}]",
+            f"Required [{diameter_unit}]", f"Change [{diameter_unit}]", "Min FOS", f"At x [{length_unit}]"
+        ), recommendations, left_columns=())
+    else:
+        print(f"\n  All sections meet the target factor of safety ({format_number(target)}).")
+
+
+def print_fatigue_report(case, x_arr, fatigue, units):
+    """Fatigue block of the report (infinite life, rotating shaft)."""
+    settings = case["fatigue"]
+    row = units.row
+    headers = ("Quantity", "Value", "Unit")
+    target = case["target_factor_of_safety"]
+    idx = fatigue["critical_idx"]
+    y_idx = fatigue["yield_critical_idx"]
+    temperature = settings["temperature"]
+    temperature_unit = "F" if case["unit_system"] == "Imperial" else "C"
+
+    print("\n" + "-" * 78)
+    print(f"FATIGUE ANALYSIS - {FATIGUE_CRITERIA[settings['criterion']]}, infinite life, rotating shaft")
+    print("  Bending is fully reversed; torque and axial load are steady"
+          + (f" (alternating torque = {format_number(settings['torque_alternating_fraction'])} x steady)."
+             if settings["torque_alternating_fraction"] else "."))
+    print("-" * 78)
+    print_table("ENDURANCE LIMIT (at fatigue critical section)", headers, [
+        row("Ultimate strength Sut", case["ultimate_strength"], "stress"),
+        row("Unmodified endurance limit Se'", fatigue["Se_prime"], "stress"),
+        (f"Surface factor ka ({settings['surface_finish']})", format_number(fatigue["ka"]), "-"),
+        row("Size factor kb", fatigue["kb"][idx], "ratio"),
+        row("Load factor kc", fatigue["kc"], "ratio"),
+        ("Temperature factor kd", format_number(fatigue["kd"]),
+         "-" if temperature is None else f"- (at {format_number(temperature)} {temperature_unit})"),
+        (f"Reliability factor ke ({format_number(settings['reliability'])})", format_number(fatigue["ke"]), "-"),
+        row("Endurance limit Se", fatigue["Se"][idx], "stress"),
+    ])
+
+    if fatigue["raisers"]:
+        diameter_unit = units.labels["diameter"]
+        print_table("STRESS RAISERS (Kf, Kfs applied at these stations)", (
+            f"x [{units.labels['length']}]", f"d [{diameter_unit}]", f"D [{diameter_unit}]",
+            f"r [{diameter_unit}]", "Kt", "Kts", "q", "qs", "Kf", "Kfs", "Note",
+        ), [(
+            units.number(r["position"], "length"), units.number(r["d"], "diameter"),
+            units.number(r["D"], "diameter"), units.number(r["r"], "diameter"),
+            format_number(r["Kt"]), format_number(r["Kts"]), format_number(r["q"]),
+            format_number(r["qs"]), format_number(r["Kf"]), format_number(r["Kfs"]),
+            "kf/kfs override" if r["override"]
+            else f"assumed sharp, r = {DEFAULT_FILLET_RATIO:g} d" if r["r_assumed"]
+            else "WARNING: r/d out of range" if r["warnings"] else "",
+        ) for r in fatigue["raisers"]], left_columns=(10,))
+        if any(r["r_assumed"] and not r["override"] for r in fatigue["raisers"]):
+            print("  Note: set fillet_radius (or kf/kfs) on [[geometry]] segments to replace assumed sharp fillets.")
+        for raiser in fatigue["raisers"]:
+            for warning in raiser["warnings"]:
+                print(f"  WARNING at x = {units.number(raiser['position'], 'length')} "
+                      f"{units.labels['length']}: {warning}")
+
+    print_table("FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)", headers, [
+        row("Fatigue position x", x_arr[idx], "length"),
+        row("Fatigue section diameter", fatigue["diameter"][idx], "diameter"),
+        row("Fatigue Kf (bending)", fatigue["Kf"][idx], "ratio"),
+        row("Fatigue Kfs (torsion)", fatigue["Kfs"][idx], "ratio"),
+        row("Alternating bending sigma_a", fatigue["sigma_a"][idx], "stress"),
+        row("Mean axial sigma_m", fatigue["sigma_m"][idx], "stress"),
+        row("Alternating torsion tau_a", fatigue["tau_a"][idx], "stress"),
+        row("Mean torsion tau_m", fatigue["tau_m"][idx], "stress"),
+        row("Von Mises alternating sigma_a'", fatigue["vm_a"][idx], "stress"),
+        row("Von Mises mean sigma_m'", fatigue["vm_m"][idx], "stress"),
+        row("Fatigue factor of safety", fatigue["fos_fatigue"][idx], "ratio"),
+        row("Langer yield FOS at this section", fatigue["fos_yield"][idx], "ratio"),
+        row("Minimum Langer yield FOS", fatigue["fos_yield"][y_idx], "ratio"),
+        row("Minimum Langer yield FOS at x", x_arr[y_idx], "length"),
+    ])
+
+    length_unit, diameter_unit = units.labels["length"], units.labels["diameter"]
+    comparison = []
+    for criterion, name in FATIGUE_CRITERIA.items():
+        fos = fatigue["fos_by_criterion"][criterion]
+        d_req = fatigue["d_required_by_criterion"][criterion]
+        worst, sizing = int(np.argmin(fos)), int(np.argmax(d_req))
+        comparison.append((
+            name + (" (selected)" if criterion == settings["criterion"] else ""),
+            format_number(fos[idx]), format_number(fos[worst]),
+            units.number(x_arr[worst], "length"),
+            units.number(d_req[sizing], "diameter"), units.number(x_arr[sizing], "length"),
+        ))
+    print_table("FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)", (
+        "Criterion", "FOS at critical x", "Min FOS", f"Min at x [{length_unit}]",
+        f"Required d [{diameter_unit}]", f"Governing x [{length_unit}]",
+    ), comparison)
+    print("  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;\n"
+          "  Soderberg (yield-based) is the most conservative.")
+
+    governing = np.minimum(fatigue["fos_fatigue"], fatigue["fos_yield"])
+    d_required = fatigue["d_required"]
+    required_idx = int(np.argmax(d_required))
+    print_table("FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)", headers, [
+        row("Fatigue target factor of safety", target, "ratio"),
+        row("Fatigue governing position x", x_arr[required_idx], "length"),
+        row("Fatigue required diameter", d_required[required_idx], "diameter"),
+        row("Fatigue current diameter", fatigue["diameter"][required_idx], "diameter"),
+    ])
+    print_recommendations("FATIGUE DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)",
+                          x_arr, case["geometry"], governing, d_required, target, units)
+
+
+def print_bearing_report(case, bearings, units):
+    """Bearing selection block: minimum catalog C10 at each bearing support."""
+    settings = case["bearings"]
+    print("\n" + "-" * 78)
+    print(f"BEARING SELECTION - {settings['type']} bearings, minimum catalog rating C10")
+    print("  Radial loads are the support reactions; pick a catalog bearing with C10 at least\n"
+          "  the value below, from a catalog rated at the same rating life.")
+    print("-" * 78)
+    print_table("BEARING DESIGN INPUTS", ("Quantity", "Value", "Unit"), [
+        ("Design life", format_number(settings["design_life"]), "h"),
+        ("Speed", format_number(settings["speed"]), "RPM"),
+        ("Design life L_D", f"{bearings['design_revolutions']:.4g}", "rev"),
+        ("Catalog rating life L_R", f"{settings['rating_life']:.4g}", "rev"),
+        ("Life multiple x_D = L_D / L_R", format_number(bearings["x_D"]), "-"),
+        ("Reliability per bearing", format_number(settings["reliability"]), "-"),
+        (f"Combined reliability ({len(bearings['bearings'])} bearings)",
+         format_number(bearings["combined_reliability"]), "-"),
+        ("Application factor a_f", format_number(settings["application_factor"]), "-"),
+        ("Load-life exponent a", format_number(bearings["a"]), "-"),
+        ("Weibull x0", format_number(settings["weibull_x0"]), "-"),
+        ("Weibull theta", format_number(settings["weibull_theta"]), "-"),
+        ("Weibull b", format_number(settings["weibull_b"]), "-"),
+        ("C10 / design load", format_number(bearings["life_factor"]), "-"),
+    ])
+    if not bearings["bearings"]:
+        print('\n  No supports of type "bearing" in this case.')
+        return
+    force_unit = units.labels["force"]
+    print_table("MINIMUM BEARING RATING", (
+        f"x [{units.labels['length']}]", f"Radial load [{force_unit}]",
+        f"Design load a_f*F [{force_unit}]", f"Min C10 [{force_unit}]",
+    ), [(units.number(b["position"], "length"), units.number(b["radial_load"], "force"),
+         units.number(b["design_load"], "force"), units.number(b["C10"], "force"))
+        for b in bearings["bearings"]], left_columns=())

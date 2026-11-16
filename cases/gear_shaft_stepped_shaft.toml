@@ -1,5 +1,5 @@
 # Beam stress sim case file
-# Run with:  python beam_stress_sim.py beam_cases/gear_shaft_AISI1020.toml
+# Run with:  python -m beam_stress_sim cases/gear_shaft_stepped_shaft.toml
 #
 # Positions are measured from the left end of the beam.
 # SI inputs: m, N, N*m, Pa, kg/m^3, W.
@@ -15,7 +15,7 @@
 system = "Imperial"                 # "SI" (default when omitted) or "Imperial"
 
 [beam]
-length = 9.0                  
+length = 11.5                  
 mesh_density_factor = 0.0025   
 
 [material]
@@ -38,6 +38,21 @@ temperature = 70                 # F for Imperial, C for SI; omitted -> kd = 1
 #endurance_limit = 29e3           # overrides Se' (default 0.5 Sut, capped at 700 MPa)
 torque_alternating_fraction = 0  # alternating torque as a fraction of steady torque
 
+# Bearing selection (Shigley eq. 11-10): minimum catalog C10 at every support of
+# type "bearing", from its radial reaction. Remove this section to skip it.
+[bearings]
+design_life = 15000              # hours
+#speed = 389.375                 # RPM; defaults to the driving gear's speed
+reliability = 0.95               # per bearing
+application_factor = 1.2         # a_f, multiplies the radial load
+type = "ball"                    # ball (a = 3) | roller (a = 10/3)
+# Catalog rating life and Weibull parameters. Defaults are manufacturer 2 in
+# Shigley Table 11-6
+rating_life = 1e6                # revolutions
+weibull_x0 = 0.02
+weibull_theta = 4.459
+weibull_b = 1.483
+
 # Shoulders are found from diameter steps between [[geometry]] segments. On the
 # segment AFTER a shoulder you may add:
 # fillet_radius = 0.03   # shoulder fillet radius; default assumes a sharp r = 0.02 d
@@ -47,11 +62,11 @@ torque_alternating_fraction = 0  # alternating torque as a fraction of steady to
 
 # Supports. type = "bearing" (reacts Fy, Fz) or "fixed" (reacts Fx, Fy, Fz, Mx).
 [[supports]]
-position = 0.0           
+position = 0.75          
 type = "bearing"
 
 [[supports]]
-position = 9.0           
+position = 10.75         
 type = "bearing"
 
 # Geometry segments. Must be contiguous, start at 0 and end at beam length.
@@ -59,8 +74,48 @@ type = "bearing"
 
 [[geometry]]
 start = 0.00              
-end = 9.0                   
-diameter = 0.5       
+end = 0.25
+diameter = 0.25
+[[geometry]]
+start = 0.25
+end = 1.25
+diameter = 0.3
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 1.25 
+end = 2.0
+diameter = 0.35
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 2.0
+end = 3.5    
+diameter = 0.4
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 3.5 
+end = 7.5 
+diameter = 0.5 
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 7.5
+end = 9.5
+diameter = 0.4 
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 9.5
+end = 10.25
+diameter = 0.35 
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 10.25
+end = 11.25
+diameter = 0.3
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
+[[geometry]]
+start = 11.25
+end = 11.5
+diameter = 0.25
+fillet_radius = 0.0248      # 0.63 mm shoulder fillet
 
 # Loads. Supported types:
 #   "driving gear" - position, diameter, power, power_unit, speed (RPM), tooth_angle (deg)
@@ -82,7 +137,7 @@ diameter = 0.5
 [[loads]]
 type = "driving gear"
 "meshing orientation" = "right"  
-position = 1.5             
+position = 2.719             
 diameter = 12               
 power = 20            
 speed = 389.375                  
@@ -91,6 +146,6 @@ tooth_angle = 20
 [[loads]]
 type = "driven gear"
 "meshing orientation" = "right"  
-position = 7.25          
+position = 8.531          
 diameter = 2.67                
 tooth_angle = 25            

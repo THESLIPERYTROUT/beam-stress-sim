@@ -15,11 +15,15 @@ app = marimo.App(width="medium")
 def _():
     import contextlib
     import io
+    import sys
+    from pathlib import Path
     from unittest.mock import patch
 
     import marimo as mo
     import matplotlib.pyplot as plt
 
+    # The package sits one folder up; this makes the notebook work without installing it.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import beam_stress_sim as sim
 
     return contextlib, io, mo, patch, plt, sim
@@ -30,10 +34,10 @@ def _(mo):
     mo.md(r"""
     # Beam stress analysis
 
-    This notebook walks a shaft case through each stage of `beam_stress_sim.py`: loads,
+    This notebook walks a shaft case through each stage of the `beam_stress_sim` package: loads,
     reactions, internal loads, deflection, stress and, when the case asks for it, fatigue.
-    All the calculation happens in that script. This notebook only displays its results,
-    so the numbers here are the ones the script prints.
+    All the calculation happens in that package. This notebook only displays its results,
+    so the numbers here are the ones the command line report prints.
 
     Pick a case below and everything updates. If nothing appears when you first open the
     notebook, click the run button at the bottom right.
@@ -43,7 +47,7 @@ def _(mo):
 
 @app.cell
 def _(mo, sim):
-    _case_files = sorted((sim.SCRIPT_DIR / "beam_cases").glob("*.toml"))
+    _case_files = sorted(sim.CASES_DIR.glob("*.toml"))
     case_picker = mo.ui.dropdown(
         options={path.name: path for path in _case_files},
         value=sim.DEFAULT_CASE.name,
@@ -56,32 +60,26 @@ def _(mo, sim):
 
 @app.cell
 def _(case_picker, contextlib, io, patch, plt, sim):
-    # run_case is the one place the solver stages are wired together, so this cell
-    # drives it instead of repeating them. Two stand-ins observe it without changing it:
-    # plt.show records each finished figure, and the print_report spy keeps the solved
-    # arrays that run_case doesn't return.
+    # solve_case runs every solver stage, and print_report / plot_case are the same
+    # calls the command line makes, so the numbers and figures here match it.
+    # plt.show is replaced so each finished figure is kept instead of opening a window.
     #
     # matplotlib's state is per process and `marimo run` serves every viewer from one
     # process, so viewers running this cell at the same moment can collide.
     _figures = []
     _stdout = io.StringIO()
     case = sim.load_case(case_picker.value)
-    with (
-        patch.object(sim.plt, "show", lambda: _figures.append(plt.gcf())),
-        patch.object(sim, "print_report", wraps=sim.print_report) as _report_spy,
-        contextlib.redirect_stdout(_stdout),
-    ):
-        sim.run_case(case)
+    solution = sim.solve_case(case)
+    with contextlib.redirect_stdout(_stdout):
+        sim.print_report(solution)
+    with patch.object(plt, "show", lambda: _figures.append(plt.gcf())):
+        sim.plot_case(solution)
     report_text = _stdout.getvalue()
-    _, x_arr, _, _, stresses, fos_msst, critical_idx, _, fatigue = _report_spy.call_args.args
-    bearings = _report_spy.call_args.kwargs["bearings"]
+    x_arr, stresses, fos_msst = solution.x, solution.stresses, solution.fos_msst
+    critical_idx, fatigue, bearings = solution.critical_idx, solution.fatigue, solution.bearings
 
-    # In the order run_case shows them. Cases without [fatigue] stop after "section".
-    figures = dict(zip(
-        ("preview", "loads", "deflection", "mohr", "static_envelope", "section",
-         "fatigue_fos", "fatigue_diagram"),
-        _figures,
-    ))
+    # Cases without [fatigue] stop after "section".
+    figures = dict(zip(sim.FIGURE_NAMES, _figures))
     return (
         bearings,
         case,
