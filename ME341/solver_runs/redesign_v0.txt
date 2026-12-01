@@ -1,0 +1,261 @@
+
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : /home/claude/bss/out/v0_mate3fix.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+  Shaft  : as designed - diameters sized by the solver from the [[geometry]] layout
+
+AS-DESIGNED SHAFT (inch standard sizes, 4 sizing passes)
+  #  From [in]  To [in]  Fit      Layout d [in]  Required d [in]  Design d [in]  Tolerance  Upper [in]  Lower [in]  Min FOS
+  -  ---------  -------  -------  -------------  ---------------  -------------  ---------  ----------  ----------  -------
+  1          0     0.25  free              0.25                0          0.625  general       +0.0050     -0.0050   > 1000
+  2       0.25     1.25  bearing            0.3           0.6769          0.875  k6            +0.0006     +0.0001   4.2023
+  3       1.25        2  free              0.35           0.9483           1.25  general       +0.0050     -0.0050   4.4468
+  4          2      3.5  gear               0.4            1.602           1.75  k6            +0.0007     +0.0001   2.5935
+  5        3.5      7.5  free               0.5           1.6476          2.625  general       +0.0050     -0.0050   7.7001
+  6        7.5      9.5  gear               0.4           2.0546          2.125  k6            +0.0008     +0.0001   2.2036
+  7        9.5    10.25  free              0.35           1.6245           1.75  general       +0.0050     -0.0050   2.4805
+  8      10.25    11.25  bearing            0.3           1.1838           1.25  k6            +0.0007     +0.0001   2.3407
+  9      11.25     11.5  free              0.25       3.9370e-05          0.875  general       +0.0050     -0.0050   > 1000
+  Layout d is the diameter written in the case file; Required d meets the target factor of
+  safety; Design d is rounded up to a standard size and keeps the layout's shoulders.
+  Everything below analyzes the Design d shaft.
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                    11.5    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   4,608     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               42,750   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+   2.719          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear   2.719         0    539.543   196.378     3,237.26            0            0
+  driven gear    8.531         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction    0.75         0   104.781  -408.625            0            0            0
+  reaction   10.75         0  1,780.59  -918.507            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -2,037.82  lbf*in  8.5294
+  Bending M_z         3,950.06  lbf*in  8.5294
+  Resultant bending   4,444.74  lbf*in  8.5294
+  Torque T            3,237.26  lbf*in  2.7206
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                      Value    Unit
+  ----------------------  -----------  ------
+  Position x                      3.5      in
+  Current diameter               1.75      in
+  Von Mises stress           5,797.51     psi
+  Normal stress sigma_x      2,284.66     psi
+  Torsional shear tau_xy     3,076.33     psi
+  Factor of safety             6.5136       -
+  Bending M_y                -970.349  lbf*in
+  Bending M_z                 709.531  lbf*in
+  Resultant bending          1,202.09  lbf*in
+  Torque T                   3,237.26  lbf*in
+  Deflection y            -4.0659e-04      in
+  Deflection z             4.0449e-04      in
+  Slope about y           -1.1019e-04     rad
+  Slope about z            4.7781e-05     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center               1,142.33   psi
+  Mohr circle radius / max shear   3,281.58   psi
+  Principal stress sigma_1         4,423.91   psi
+  Principal stress sigma_2        -2,139.25   psi
+  Principal angle (2D)              34.8143   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                       Value  Unit
+  --------------------------  --------  ----
+  Maximum torsional shear     3,075.11   psi
+  Maximum MSST/Tresca shear      3,279   psi
+  Estimated factor of safety    6.5188     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        8.5294      in
+  Required diameter           1.3786      in
+  Current diameter             2.125      in
+  Current factor of safety    7.3241       -
+  Torque at sizing section  3,237.26  lbf*in
+
+  All sections meet the target factor of safety (2).
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                         Value         Unit
+  ------------------------------  ------  -----------
+  Ultimate strength Sut           57,250          psi
+  Unmodified endurance limit Se'  28,625          psi
+  Surface factor ka (machined)     0.925            -
+  Size factor kb                  0.8073            -
+  Load factor kc                       1            -
+  Temperature factor kd                1  - (at 70 F)
+  Reliability factor ke (0.5)          1            -
+  Endurance limit Se              21,376          psi
+
+STRESS RAISERS (Kf, Kfs applied at these stations)
+  x [in]  d [in]  D [in]  r [in]      Kt     Kts       q     qs      Kf     Kfs  Note
+  ------  ------  ------  ------  ------  ------  ------  -----  ------  ------  ----
+    0.25   0.625   0.875  0.0248  2.0886     1.8  0.5798  0.648  1.6311  1.5184      
+    1.25   0.875    1.25  0.0248  2.2908  1.9499  0.5798  0.648  1.7483  1.6155      
+       2    1.25    1.75  0.0248  2.4741  2.1145  0.5798  0.648  1.8546  1.7222      
+     3.5    1.75   2.625  0.0248   2.809  2.3025  0.5798  0.648  2.0488   1.844      
+     7.5   2.125   2.625  0.0248  2.6049  2.2375  0.5798  0.648  1.9305  1.8019      
+     9.5    1.75   2.125  0.0248  2.4713  2.1155  0.5798  0.648   1.853  1.7228      
+   10.25    1.25    1.75  0.0248  2.4741  2.1145  0.5798  0.648  1.8546  1.7222      
+   11.25   0.875    1.25  0.0248  2.2908  1.9499  0.5798  0.648  1.7483  1.6155      
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                             Value  Unit
+  --------------------------------  --------  ----
+  Fatigue position x                     7.5    in
+  Fatigue section diameter             2.125    in
+  Fatigue Kf (bending)                1.9305     -
+  Fatigue Kfs (torsion)               1.8019     -
+  Alternating bending sigma_a       7,698.42   psi
+  Mean axial sigma_m                       0   psi
+  Alternating torsion tau_a                0   psi
+  Mean torsion tau_m                3,096.02   psi
+  Von Mises alternating sigma_a'    7,698.42   psi
+  Von Mises mean sigma_m'           5,362.47   psi
+  Fatigue factor of safety            2.2036     -
+  Langer yield FOS at this section    4.5566     -
+  Minimum Langer yield FOS            3.9279     -
+  Minimum Langer yield FOS at x          3.5    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             2.2036   2.2036            7.5           2.0546               7.5
+  Gerber                                  2.6106   2.3407          10.25           1.9373               7.5
+  ASME elliptic                           2.6222   2.3407          10.25           1.9344               7.5
+  Soderberg                               2.0594   2.0594            7.5           2.1035               7.5
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x        7.5    in
+  Fatigue required diameter        2.0546    in
+  Fatigue current diameter          2.125    in
+
+  All sections meet the target factor of safety (2).
+
+------------------------------------------------------------------------------
+BEARING SELECTION - ball bearings, minimum catalog rating C10
+  Radial loads are the support reactions; pick a catalog bearing with C10 at least
+  the value below, from a catalog rated at the same rating life.
+------------------------------------------------------------------------------
+
+BEARING DESIGN INPUTS
+  Quantity                               Value  Unit
+  ---------------------------------  ---------  ----
+  Design life                           15,000     h
+  Speed                                389.375   RPM
+  Design life L_D                    3.504e+08   rev
+  Catalog rating life L_R                1e+06   rev
+  Life multiple x_D = L_D / L_R        350.438     -
+  Reliability per bearing                 0.95     -
+  Combined reliability (2 bearings)     0.9025     -
+  Application factor a_f                   1.2     -
+  Load-life exponent a                       3     -
+  Weibull x0                              0.02     -
+  Weibull theta                          4.459     -
+  Weibull b                              1.483     -
+  C10 / design load                     8.2723     -
+
+MINIMUM BEARING RATING
+  x [in]  Radial load [lbf]  Design load a_f*F [lbf]  Min C10 [lbf]
+  ------  -----------------  -----------------------  -------------
+    0.75            421.846                  506.215       4,187.57
+   10.75           2,003.53                 2,404.24       19,888.6
+
+------------------------------------------------------------------------------
+KEY SIZING - square keys, inch standard sizes
+  Key size follows the shaft diameter; length is the larger of the shear and
+  crushing requirements for the gear torque.
+------------------------------------------------------------------------------
+
+KEY DESIGN INPUTS
+  Quantity               Value       Unit
+  --------------------  ------  ---------
+  Key yield strength    54,000        psi
+  Shaft yield strength  42,750        psi
+  Key factor of safety       2          -
+  Maximum key length       1.5  x shaft d
+
+RECOMMENDED KEYS
+  x [in]  Gear          Shaft d [in]  Torque [lbf*in]  Key w x h     Keyseat depth [in]  L shear [in]  L crushing [in]  Min length [in]  Max length [in]  Status
+  ------  ------------  ------------  ---------------  ------------  ------------------  ------------  ---------------  ---------------  ---------------  ------
+   2.719  driving gear          1.75         3,237.26  3/8 x 3/8 in              0.1875        0.6333           0.9231           0.9231            2.625  ok    
+   8.531  driven gear          2.125         3,237.26  1/2 x 1/2 in                0.25        0.3911           0.5702           0.5702           3.1875  ok    
+  Keep the key no longer than the gear hub. The keyseat is a stress raiser that the
+  fatigue stage does not add by itself: set kf / kfs at the gear (Shigley Table 7-1
+  suggests 2.14 / 3.0 for an end-milled keyseat) to include it.
+
+------------------------------------------------------------------------------
+GEAR DESIGN - AGMA bending and contact rating (Shigley ch. 14)
+  Each gear on this shaft is rated against its mate. The mate itself is not rated.
+------------------------------------------------------------------------------
+
+GEAR DESIGN INPUTS
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Design life                      15,000     h
+  Reliability                        0.99     -
+  AGMA quality number Qv                6     -
+  Overload factor Ko                    1     -
+  Bending safety factor target SF       2     -
+  Contact safety factor target SH  1.4142     -
+
+GEAR MESHES
+  x [in]  Gear          Type  Teeth  Mate  Pd [teeth/in]  Helix [deg]  Wt [lbf]  V [m/s]  St [psi]  Sc [psi]      Kv     KB     KR      YN      ZN       J       I
+  ------  ------------  ----  -----  ----  -------------  -----------  --------  -------  --------  --------  ------  -----  -----  ------  ------  ------  ------
+   2.719  driving gear  spur     72    16              6            0   539.543   6.2141    31,352   106,380  1.4627      1  1.002  0.9552  0.9215  0.412*  0.1315
+   8.531  driven gear   spur     16    48         5.9925            0  2,424.91   1.3826    31,352   106,380  1.2229  4.125  1.002  0.9552  0.9215    0.3*  0.1436
+  * J estimated from a 20 deg full-depth spur table (conservative for helical gears).
+    Read J from AGMA 908-B89 or Shigley Figs 14-6 to 14-8 and set J on the gear.
+
+GEAR RATING
+  x [in]  Min face width [in]  Face width used [in]  Source         3p to 5p [in]  Bending [psi]      SF  Contact [psi]      SH  Life at targets [h]  Status     
+  ------  -------------------  --------------------  -----------  ---------------  -------------  ------  -------------  ------  -------------------  -----------
+   2.719               3.7426                  3.75  recommended   1.5708 - 2.618       4,650.79  6.4267       69,127.1  1.4153             1.55e+04  wide (> 5p)
+   8.531              116.632                116.75  recommended  1.5728 - 2.6213         14,930   2.002       49,789.8  1.9649             1.58e+04  wide (> 5p)
+  Min face width meets both safety factor targets at the design life; a recommended width
+  is that value rounded up. Set face_width on a gear to rate that width instead.
+  KB > 1: the rim between the tooth roots and the shaft is thin (backup ratio below 1.2).
+  Face widths outside 3 to 5 circular pitches are flagged: change the pitch (tooth count)
+  or the material to bring the width into that range.
+==============================================================================
+

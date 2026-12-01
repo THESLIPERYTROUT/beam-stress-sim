@@ -1,0 +1,1789 @@
+\documentclass[12pt]{article}
+
+% ---------- packages ----------
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\sisetup{group-separator={,}, group-minimum-digits=4}
+
+% Figures: drop the images from the .docx (word/media/) into ./figures/.
+% Missing images render as a labeled box so the document still compiles.
+\newcommand{\img}[2][\linewidth]{%
+  \IfFileExists{figures/#2}%
+    {\includegraphics[width=#1]{figures/#2}}%
+    {\fbox{\parbox[c][0.3\textheight][c]{#1}{\centering\ttfamily missing: figures/#2}}}}
+
+% ---------- title ----------
+\title{Powertrain Gearbox Design for Zero Turn Mowers}
+\author{Sirena Stoddard, Chapin Turkel, Daniel Sabogal, Zachary Sprouse\\[6pt]
+White Tundra LLC \& GMU CEC}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+% =====================================================================
+\section*{Executive Summary (Abstract)}
+% TODO (fix story): rewrite to four beats - field failures, analysis of the
+% existing design, root cause, verified redesign. Also: A36 vs. AISI 1020,
+% and ~1.5 in vs. 1.64/1.87 in required.
+This report presents the analysis of a gearbox countershaft designed to meet
+customer-specified operating requirements. Hand calculations based on statics
+and solid mechanics were used to determine reaction forces, internal shear and
+bending moment distributions, the critical section, and the principal stresses
+at that section via Mohr's circle. A Python static-loading solver was developed
+to reproduce and extend these calculations for arbitrary customer inputs. Both
+methods agreed and showed that the initial 0.5 in A36 steel shaft falls well
+below the target factor of safety of 2; a larger diameter (approximately
+1.5 in) or a higher-strength material is required for a safe design.
+
+% =====================================================================
+\section{Problem Definition}
+% TODO: sentence below is broken in the original ("faulty step down ... comes to").
+White Tundra is a designer/manufacturer of numerous consumer \& commercial
+class lawncare tools, spanning handheld tools to 60'' zero turn mowers. Current
+models of White Tundra's 20hp zero turn mowers have a faulty step down comes to
+an engineering company to have a custom gearbox produced to satisfy their
+needs. We were tasked with delivering a solution for the customer using
+analytical methods (having been given test inputs), as well as a program to
+automate design analysis to handle various configurations our customers might
+need.
+
+% =====================================================================
+\section{Design Methodology/Engineering Analysis}
+\label{sec:method}
+
+\subsection{Gearbox Design}
+Our baseline gearbox design can be seen in the schematic below, being a 2 stage
+stepdown design, rather then a single stepdown.
+
+\begin{figure}[H]
+  \centering
+  \img[0.8\linewidth]{image1.png}
+  \caption{Gearbox Schematic}
+  \label{fig:gearbox}
+\end{figure}
+
+The scope of this analysis is on the countershaft, which contains gear 3 and 4
+on figure~\ref{fig:gearbox}. Below is a schematic of the countershaft design
+itself.
+
+\begin{figure}[H]
+  \centering
+  \img[0.9\linewidth]{image2.png}
+  \caption{Countershaft Schematic (All dims in inches)}
+  \label{fig:countershaft}
+\end{figure}
+
+% TODO: the "here" link target did not come through from the .docx; add the URL.
+A solid model of the pictured design can be found here.
+
+\subsection{Initial Analysis Assumptions}
+Our first part of analysis includes some simplifications, mainly that we chose
+to model our shaft as being the same diameter across the length of the
+countershaft to eliminate stress concentration effects. We also chose to ignore
+all parts of the beam that were beyond the bearing supports, so our total
+length was only 9''. We will re-introduce the non-continuous geometric effects
+later in the report.
+
+\subsection{Loading}
+We defined the loading on the countershaft given a motor input on shaft 1
+(containing gear 2, see figure~\ref{fig:gearbox}). The two important
+parameters being the motor power and speed. Our input motor parameters were:
+\begin{gather*}
+  P_{hp} = 20\ \text{HP}\\
+  n = 1750\ \text{RPM}
+\end{gather*}
+Given the relationship between gear 2 and 3, we get the speed of
+countershaft, which allows us to find the pitch line velocity, then we can
+compute the tangential force at gear 3:
+
+\noindent Countershaft speed:
+\[ n_3 = \frac{d_2}{d_3}\,\text{RPM} \]
+Pitch line velocity:
+\[ V = \frac{\pi d_3 n_3}{12} \]
+Tangential force on gear 3 ($H$ being power in horsepower):
+\[ W_t = 33000\cdot\frac{H}{V} \]
+Normal force on gear 3 given pressure angle:
+\[ W_N = W_t\tan\left(\varphi_2\right) \]
+Solving, see reference A in appendix,
+
+% TODO: last row is labeled "Transmitted" twice in the original; 1130 is likely the normal load.
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lr}
+    \toprule
+    Shaft RPM & 389 \\
+    Gear 3 Transmitted load & 539.5 \\
+    Gear 3 Normal load & 196.3 \\
+    Gear 4 Transmitted load & 2424 \\
+    Gear 4 Transmitted load & 1130 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Then using equilibrium conditions to define that the torque at gear 3 must be
+the same as at gear 4, the normal and tangential forces at gear 4 are found,
+added you have the pressure angle between gear 4 and 5. Further detail can be
+found in the loading section of the appendix. Further applying equilibrium
+conditions allows us to find the reactions at the bearings, and internal
+loading across the length of the shaft. Figure~\ref{fig:loading} below are the
+plots of such loading returned from our python solver.
+
+\begin{figure}[H]
+  \centering
+  \img{image3.png}
+  \caption{Countershaft Loading Plots}
+  \label{fig:loading}
+\end{figure}
+
+From such loading deflection across the countershaft can be found as well, we
+did not analyze torsional deflection.
+
+\begin{figure}[H]
+  \centering
+  \img{image4.png}
+  \caption{Countershaft Deflection Plots}
+  \label{fig:deflection}
+\end{figure}
+
+Looking at the plots, it is easy to see that the critical section lands right
+at point gear 4's position. It is important to note that the plots above are
+pictures for one point in time, dynamically the shaft is rotating at a constant
+speed, so the bending moments about y and z fluctuate, and we assume this
+fluctuation is fully reversed. Meaning as one point on the critical section
+rotates around the x axis it experiences tension and compression with equal
+magnitude separate in phase by 180 degs. However the torque is steady, so any
+torsional stress is constant. We confirmed our computer results with manual
+hand calculations of the slope and deflection of the countershaft. Using the
+singularity method, our revised diameter of 1.64 inches. We first ensured to
+follow the functions conditions:
+\begin{gather*}
+  \text{For } x > a:\ (x - a)^n\\
+  \text{For } x \le a:\ (x - a)^n = 0
+\end{gather*}
+Given these constraints we can now derive our slope and deflection equations
+from the given differential equation (view the appendix for derived slope and
+deflection formulas):
+\[ EI\,\frac{d^2v}{dx^2} = M(x) \]
+
+\subsection{Stress \& FOS}
+From our loadings we move onto looking at the stresses at our critical section
+and comparing them against the strength of our chosen materials.
+
+We chose to do our analysis with two types of steel:
+\begin{enumerate}
+  \item AISI 1020 Steel
+  \begin{enumerate}
+    \item Yield strength of 294 MPa
+    \item Ultimate tensile strength of 394 MPa
+  \end{enumerate}
+  \item ASTM A48 Class 30 Cast Iron
+  \begin{enumerate}
+    \item This material does not have a traditional yield strength due to its
+    extremely low ductility
+    \item Ultimate tensile strength of 207 MPa
+  \end{enumerate}
+\end{enumerate}
+
+Ignoring transverse shear normal to the beam, static stress at the critical
+section is a combination of bending stresses about y and z, along with torsion
+from gear 3 to 4. Solving the stress across the entire cross section leads us
+to the plot below.
+
+\begin{figure}[H]
+  \centering
+  \img{image5.png}
+  \caption{Stress Heatmap at Critical Section}
+  \label{fig:heatmap}
+\end{figure}
+
+When the beam is evaluated dynamically, the plots in figure~\ref{fig:heatmap}
+remain true. To compare to the static case, we first must understand how we
+can even analyze these failures. At gear 4, the bending moments in the y and z
+planes were combined to obtain the resultant bending moment:
+\[ M = \sqrt{M_y^2 + M_z^2} \]
+For a solid circular shaft, the maximum bending stress and torsional stress can
+be found using the following:
+% TODO: original has M in the torsion formula; should be T.
+\begin{gather*}
+  \sigma_b = \frac{32M}{\pi d^3}\\
+  \tau = \frac{16M}{\pi d^3}
+\end{gather*}
+We combined these stresses using Mohr's circle to determine the principal and
+maximum shear stresses. Using those results, we compared that to our
+material's strength using the appropriate static failure criterion. For AISI
+1020 steel, analysis was conducted using the maximum-shear-stress theory and
+distortion energy. For gray cast iron, this analysis considered brittle
+fracture using criteria that will account for its tensile weaknesses. For more
+in-depth analysis, please see our appendix.
+
+When analyzing fatigue failure, we must consider how the stresses at a point
+could possibly change as the countershaft rotates. The bending stress is
+reversed while the transmitted torque produces a steady torsional shear stress.
+The alternating and mean stress components can therefore be defined as:
+% TODO: original has a minus sign in tau_m; mean stress should be (max + min)/2.
+\begin{gather*}
+  \sigma_m = \frac{\sigma_{max} + \sigma_{min}}{2}\\
+  \sigma_a = \frac{\sigma_{max} - \sigma_{min}}{2}\\
+  \tau_m = \frac{\tau_{max} - \tau_{min}}{2}\\
+  \tau_a = \frac{\tau_{max} - \tau_{min}}{2}
+\end{gather*}
+The endurance limit was adjusted for the assumed machined surface finish, shaft
+size, room temperature, and 99\% reliability. These factors were used in the
+fatigue failure equations for their respective dynamic failure theory to
+calculate factors of safety for infinite life. View the appendix for more
+in-depth analysis.
+
+The static and fatigue results from our Python solver for both materials are
+compared side by side in Table~\ref{tab:uniform}. Because both cases use the
+same geometry and loading, the stresses at the critical section (x = 7.25 in,
+under gear 4) are the same for both only the material strengths, and so the
+factors of safety and required diameters, change. The full solver output for
+each material is in the Appendix (Material Analysis Reports).
+
+% TODO: cast iron is brittle; a Modified-Mohr / Coulomb-Mohr envelope (S_uc ~ 109 ksi for
+%       A48 class 30) would be the textbook criterion. The solver plots MSS/DE with S_ut.
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \img{static_envelope_aisi1020.png}
+    \caption{AISI 1020 Steel ($S_y$ = 42,750 psi)}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \img{static_envelope_castiron.png}
+    \caption{ASTM A48 Class 30 Cast Iron ($S_{ut}$ = 30,000 psi)}
+  \end{subfigure}
+  \caption{Static Failure Envelopes at Critical Section (x = 7.25 in, d = 0.5 in).
+  The larger outer solid curves are the maximum-shear-stress (hexagon) and distortion-energy (ellipse)
+  envelopes for a factor of safety of 1; the inner dotted curves are the same envelopes scaled to the
+  design factor of safety, $n = 2$. The red arrow points along the load line toward the critical-section
+  stress state, which lies well outside both envelopes. For the cast iron, the solver uses the ultimate
+  tensile strength in place of a yield strength.}
+  \label{fig:static-envelope}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Stress and Factor of Safety Comparison at Critical Section (d = 0.5 in)}
+  \label{tab:uniform}
+  \begin{tabular}{lrr}
+    \toprule
+    Quantity & AISI 1020 Steel & ASTM A48 Cast Iron \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Material Properties}} \\
+    Yield strength, $S_y$ (psi) & 42,750 & 30,000* \\
+    Ultimate strength, $S_{ut}$ (psi) & 57,250 & 30,000 \\
+    Endurance limit, $S_e$ (psi) & 25,016 & 15,557 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Stresses at Critical Section (x = 7.25 in)}} \\
+    Resultant bending moment (lbf$\cdot$in) & 3,655 & 3,655 \\
+    Torque, $T$ (lbf$\cdot$in) & 3,237 & 3,237 \\
+    Normal stress, $\sigma_x$ (psi) & 297,841 & 297,841 \\
+    Torsional shear, $\tau_{xy}$ (psi) & 131,898 & 131,898 \\
+    Principal stresses, $\sigma_1$ / $\sigma_2$ (psi) & 347,854 / $-$50,012 & 347,854 / $-$50,012 \\
+    Max shear stress (psi) & 198,933 & 198,933 \\
+    Von Mises stress (psi) & 375,367 & 375,367 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Factor of Safety (target = 2)}} \\
+    Static FOS (MSST/Tresca) & 0.107 & 0.075 \\
+    Fatigue FOS -- Modified Goodman & 0.063 & 0.037 \\
+    Fatigue FOS -- Gerber & 0.076 & 0.046 \\
+    Fatigue FOS -- ASME elliptic & 0.077 & 0.049 \\
+    Fatigue FOS -- Soderberg & 0.058 & 0.037 \\
+    Langer first-cycle yield FOS & 0.114 & 0.080 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Required Diameter (in)}} \\
+    For static FOS = 2 & 1.33 & 1.49 \\
+    For fatigue FOS = 2 & 1.64** & 1.95** \\
+    \bottomrule
+  \end{tabular}
+
+  \smallskip
+  \footnotesize
+  *Gray cast iron has no defined yield point; the solver used the ultimate
+  tensile strength in its place.\\
+  **Found using Goodman (most conservative)
+\end{table}
+
+\subsection{Design Conclusions}
+Our solver plots two factor of safety visualizations, one along the beams
+length, and another in the dynamic stress plane. For all of the different
+failure theories tested, the factor of safety falls far below the target
+n = 2. This means that our design fails critically with the input diameter
+d = 0.5 in. At the bottom of Table~\ref{tab:uniform}, minimum diameters
+required to achieve the factor of safety requested are given.
+
+The on-paper calculations are organized in the appendix. Where the same input
+diameter was used, d = 0.5 in, our failure theory factors of safety were off by
+$\sim$0.02 or less, which can be chalked up to rounding between steps.
+
+\begin{figure}[H]
+  \centering
+  \img{image7.png}\\
+  (a) AISI 1020 Steel
+  \caption{Factor of Safety Along the Countershaft (d = 0.5 in)}
+  \label{fig:fos-uniform}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \img{image8.png}
+    \caption{AISI 1020 Steel}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \img{image9.png}
+    \caption{ASTM A48 Class 30 Cast Iron}
+  \end{subfigure}
+  \caption{Fatigue Diagrams at Critical Section (x = 7.25 in)}
+  \label{fig:fatigue-diagrams}
+\end{figure}
+
+% =====================================================================
+\section{Stepped Geometry Analysis}
+\label{sec:stepped}
+
+\subsection{Background}
+As seen in figure~\ref{fig:countershaft} the shaft geometry is not constant
+throughout the length of the countershaft due to locating shoulders for the
+existing gears, along with diameter changes to fit into support bearings.
+Loading stays the same, but internal stresses don't as they are a function of
+the cross-sectional diameter. Also, where the shaft geometry changes introduce
+areas of stress concentration, which is a very important factor to consider
+when looking at fatigue geometry and loading. Figure~\ref{fig:stepped} shows
+the stepped countershaft as modeled in our solver. The full shaft is 11.5 in
+long, with bearings at x = 0.75 in and x = 10.75 in. Gear 3 (driving,
+D = 12 in) sits at x = 2.719 in and gear 4 (driven, D = 2.67 in) at
+x = 8.531 in. The diameter steps from 0.25 in at the shaft and ends up to
+0.5 in at the center section, with each gear seated on a 0.4 in section
+against a shoulder. The gear forces and torque are unchanged from the uniform
+shaft analysis; only the support spacing and bearing reactions shift slightly
+with the new geometry.
+
+\begin{figure}[H]
+  \centering
+  \img{image10.png}
+  \caption{Stepped Countershaft Geometry and Gear Locations (x to scale, y exaggerated)}
+  \label{fig:stepped}
+\end{figure}
+
+Each change in diameter is a shoulder with a fillet radius of 0.0248 in, which
+acts as a stress raiser. The solver finds the theoretical stress concentration
+factors ($K_t$, $K_{ts}$) from the d/D ratio and fillet radius, then applies
+notch sensitivity ($q$, $q_s$) to get the fatigue factors $K_f$ and $K_{fs}$
+used in the fatigue analysis.
+
+\begin{table}[H]
+  \centering
+  \caption{Stress Concentration Factors at Shaft Shoulders (r = 0.0248 in)}
+  \label{tab:kt}
+  \begin{tabular}{ccccccc}
+    \toprule
+    Shoulder x (in) & d (in) & D (in) & $K_t$ & $K_{ts}$ & $K_f$ & $K_{fs}$ \\
+    \midrule
+    0.25 / 11.25 & 0.25 & 0.30 & 1.61 & 1.38 & 1.35 & 1.24 \\
+    1.25 / 10.25 & 0.30 & 0.35 & 1.69 & 1.37 & 1.40 & 1.24 \\
+    2.00 / 9.50  & 0.35 & 0.40 & 1.76 & 1.36 & 1.44 & 1.24 \\
+    3.50 / 7.50  & 0.40 & 0.50 & 1.80 & 1.56 & 1.47 & 1.36 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Stress and FOS}
+Table~\ref{tab:stepped} compares the stepped shaft against the uniform 0.5 in
+AISI 1020 shaft from Table~\ref{tab:uniform}. The static critical section
+moves to the gear 4 seat, where the diameter drops to 0.4 in and the bending
+moment is higher because of the longer span. Since bending stress scales with
+$1/d^3$, the 0.4 in section more than doubles the normal and von Mises
+stresses. For fatigue, the critical section moves to the shoulder at
+x = 7.5 in, where the 0.4 in section meets the 0.5 in center section and the
+fatigue stress concentration factors ($K_f$ = 1.47, $K_{fs}$ = 1.36) amplify
+the stresses further. Showing how important geometric considerations are.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Uniform vs.\ Stepped Countershaft Comparison (AISI 1020 Steel)}
+  \label{tab:stepped}
+  \begin{tabular}{lrr}
+    \toprule
+    Quantity & Uniform (d = 0.5 in) & Stepped Shaft \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Static Critical Section}} \\
+    Location, x (in) & 7.25 & 8.53 \\
+    Diameter at section (in) & 0.50 & 0.40 \\
+    Resultant bending moment (lbf$\cdot$in) & 3,655 & 4,445 \\
+    Torque, $T$ (lbf$\cdot$in) & 3,237 & 3,237 \\
+    Normal stress, $\sigma_x$ (psi) & 297,841 & 707,402 \\
+    Torsional shear, $\tau_{xy}$ (psi) & 131,898 & 257,613 \\
+    Principal stresses, $\sigma_1$ / $\sigma_2$ (psi) & 347,854 / $-$50,012 & 791,273 / $-$83,870 \\
+    Max shear stress (psi) & 198,933 & 437,572 \\
+    Von Mises stress (psi) & 375,367 & 836,368 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Fatigue Critical Section}} \\
+    Location, x (in) & 7.25 & 7.50 (shoulder) \\
+    $K_f$ / $K_{fs}$ & 1.00 / 1.00 & 1.47 / 1.36 \\
+    Endurance limit, $S_e$ (psi) & 25,016 & 25,621 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Factor of Safety (target = 2)}} \\
+    Static FOS (MSST/Tresca) & 0.107 & 0.049 \\
+    Fatigue FOS -- Modified Goodman & 0.063 & 0.022 \\
+    Fatigue FOS -- Gerber & 0.076 & 0.027 \\
+    Fatigue FOS -- ASME elliptic & 0.077 & 0.027 \\
+    Fatigue FOS -- Soderberg & 0.058 & 0.021 \\
+    Langer first-cycle yield FOS & 0.114 & 0.040 \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Required Diameter at Critical Section (in)}} \\
+    For static FOS = 2 & 1.33 & 1.38 \\
+    For fatigue FOS = 2 (Goodman) & 1.64 & 1.87 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The stepped shaft is well below the target factor of safety at every section
+between the bearings, as seen in figure~\ref{fig:fos-stepped}. The FOS drops at
+each shoulder where a stress concentration is applied, and is lowest along the
+0.4 in gear 4 seat between x = 7.5 in and 9.5 in. Table~\ref{tab:reqd} lists
+the diameter each section would need to reach a factor of safety of 2.
+
+\begin{figure}[H]
+  \centering
+  \img{image11.png}
+  \caption{Factor of Safety Along the Stepped Countershaft (AISI 1020)}
+  \label{fig:fos-stepped}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Required Diameter by Shaft Section for FOS = 2 (AISI 1020)}
+  \label{tab:reqd}
+  \begin{tabular}{ccccc}
+    \toprule
+    Section (x, in) & Current d (in) & Min Static FOS & Required d, Static (in) & Min Fatigue FOS \\
+    \midrule
+    0.75 -- 1.25  & 0.30 & 0.537 & 0.46 & 0.237 \\
+    1.25 -- 2.00  & 0.35 & 0.341 & 0.63 & 0.144 \\
+    2.00 -- 3.50  & 0.40 & 0.078 & 1.18 & 0.046 \\
+    3.50 -- 7.50  & 0.50 & 0.106 & 1.33 & 0.062 \\
+    7.50 -- 9.50  & 0.40 & 0.049 & 1.38 & 0.022 \\
+    9.50 -- 10.25 & 0.35 & 0.072 & 1.06 & 0.030 \\
+    10.25 -- 10.75 & 0.30 & 0.113 & 0.78 & 0.050 \\
+    \bottomrule
+  \end{tabular}
+
+  \smallskip
+  \footnotesize Fatigue values use Modified Goodman. Outer sections omitted
+  since they carry no load.
+\end{table}
+
+\subsection{Deflection}
+Figure~\ref{fig:defl-stepped} shows the slope and deflection along the stepped
+shaft. At the critical section the deflection is $-$0.434 in in y and 0.256 in
+in z. These are massive values! These are larger then the uniform case since
+the smaller end and gear-seat diameters reduce the shaft's bending stiffness.
+Deflections and slopes of this size would be far beyond acceptable limits for
+gear mesh and bearing alignment, which if you haven't already concluded this
+design needs some work, should make it even more clear.
+
+\begin{figure}[H]
+  \centering
+  \img{image12.png}
+  \caption{Slope and Deflection Along the Stepped Countershaft}
+  \label{fig:defl-stepped}
+\end{figure}
+
+% =====================================================================
+\section{Root Cause}
+\label{sec:rootcause}
+
+Sections~\ref{sec:method} and~\ref{sec:stepped} show that the existing
+countershaft does not fail slowly by fatigue. Even the idealized uniform
+0.5 in shaft has a static factor of safety of only $n_s = 0.107$
+(Table~\ref{tab:uniform}), and the as-built stepped shaft is even worse! At
+$n_s = 0.049$ on the 0.4 in gear 4 seat (Table~\ref{tab:stepped}). The shaft
+yields the first time the drivetrain delivers rated torque. The fatigue results
+($n_f = 0.022$ at the x = 7.5 in shoulder) are therefore secondary: the part
+never survives long enough to accumulate cycles. This is consistent with
+shafts failing early in service, when a customer starts to fully load their machine. It is important flag that proper factory testing should easily be able to reproduce these failures, and White Tundra should review all assembly testing procedures to prevent easy to catch design failures from reaching all the way down to the customer!
+
+\subsection*{Why the failure occurs at gear 4}
+
+Three features of the design concentrate load at gear 4:
+
+\begin{enumerate}
+  \item \textbf{Torque multiplication through stage 1.} The 4.5:1 first stage
+  raises the torque from about \SI{720}{lbf.in} on the input shaft to
+  \SI{3237}{lbf.in} on the countershaft. The countershaft carries more than
+  four times the torque of the shaft that drives it.
+  \item \textbf{Small pitch diameter of gear 4.} Gear 4 must transmit that
+  same torque through a 2.67 in pitch circle instead of gear 3's 12 in. Its
+  tangential load is \SI{2424}{lbf}, about $4.5\times$ the \SI{539.5}{lbf}
+  at gear 3.
+  \item \textbf{Smallest section under the largest load.} The as-built shaft
+  seats gear 4 on a 0.4 in section, where the resultant bending moment peaks
+  at \SI{4445}{lbf.in} and the full countershaft torque is also present. The
+  shoulder at x = 7.5 in adds $K_f = 1.47$ on top of that.
+\end{enumerate}
+
+\subsection*{Why diameter, not material, is the fix}
+
+For a solid shaft, both bending and torsional stress scale with $1/d^3$:
+\begin{equation}
+  \sigma_x = \frac{32M}{\pi d^3}, \qquad \tau_{xy} = \frac{16T}{\pi d^3}
+  \quad\Longrightarrow\quad n \propto d^3 .
+\end{equation}
+The required static diameter at the gear 4 seat therefore follows directly
+from the existing one:
+\begin{equation}
+  d_\text{req} = d_0\left(\frac{n_\text{target}}{n_0}\right)^{1/3}
+  = 0.4\left(\frac{2}{0.049}\right)^{1/3} \approx \SI{1.38}{in},
+\end{equation}
+which matches the solver output in Table~\ref{tab:stepped}. Fatigue governs the
+final size, raising the requirement to \SI{1.87}{in} (Modified Goodman).
+
+A stronger material alone cannot close this gap. At the 0.4 in seat, reaching
+$n = 2$ would require a yield strength of yield strength of roughly
+$\SI{42750}{psi}\times(2/0.049) \approx \SI{1750}{ksi}$ which is outside of any practical shaft steel. The cast iron option is even more of a joke, due to its lower strength and brittle behavior, which is very undesirable for this application. We grateful that the cast iron countershaft never made it to production.
+
+\subsection*{Root cause statement}
+
+\begin{quote}
+\textit{The existing countershaft woefully is undersized for the torque it carries. The
+4.5:1 first stage multiplies input torque onto the countershaft, and the
+small second-stage pinion (gear 4) converts that torque into a large
+transverse load near bearing B, directly over the shaft's 0.4 in gear seat.
+At that section the shaft has about 1/40 of the section strength needed for
+$n = 2$, so it yields at rated load. An immediate red flag in the previous design, who approved this to start with!}
+\end{quote}
+
+The redesign in Section~\ref{sec:redesign} immediately targets diameter first,
+then sizes the locating shoulders and fillets, and finally re-checks the stress
+concentrations those shoulders introduce.
+
+% =====================================================================
+\section{Redesign}
+\label{sec:redesign}
+% Draft from beam-stress-sim (commit 8ac7d8e), case gear_shaft_stepped_shaft.toml with
+% gear 3 mate_teeth = 16 (4.5:1 first stage). Full output: solver_runs/redesign_v0.txt
+
+\subsection{Design Approach}
+The redesign keeps the same gearbox layout of Figure~\ref{fig:gearbox}: the same gear
+positions, bearing spacing, and shoulder pattern as the existing countershaft
+(Figure~\ref{fig:stepped}). Only the diameters change. We used the shaft design stage
+of our solver to size them. Each section of the existing layout is classified as a
+bearing seat, a gear seat, or a free section. The solver finds the diameter each
+section needs to meet $n = 2$ in both static yield (MSST) and fatigue (Modified
+Goodman, with $K_f$ and $K_{fs}$ at every shoulder), then rounds it up to a standard shaft size for cheaper machining. For bearing seats it sizes up to inch bearing bores. Every shoulder that locates a gear or bearing is held to
+$1.2 \le D/d \le 1.5$, so a section may grow beyond its own requirement to keep a
+shoulder against its neighbor. Because larger diameters change the stress
+concentration factors, the solver keeps iterating until the shaft and repeats until no section
+has to grow. The bearings, keys, and gears are then rated on that as-designed shaft.
+
+Of course the gear loads are unchanged from Section~\ref{sec:method}: 20~hp at 389.375~RPM,
+\SI{3237}{lbf.in} of countershaft torque, and the same gear 3 and gear 4 forces.
+
+\subsection{Material Selection}
+We kept AISI 1020 steel for the redesigned shaft. The cast iron's brittle behavior is not ideal for this use case.
+
+\subsection{Redesigned Countershaft}
+Table~\ref{tab:redesign} lists the as designed shaft. The solver converged in four passes. Every section now meets the target factor of safety of 2. The gear 4 seat
+grows from 0.4~in to 2.125~in, and the center section grows to 2.625~in to keep a
+locating shoulder against it.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Redesigned Countershaft Sections (AISI 1020, target $n = 2$)}
+  \label{tab:redesign}
+  \begin{tabular}{ccccccc}
+    \toprule
+    Section x (in) & Fit & Existing d (in) & Required d (in) & Design d (in) & Tolerance & Min FOS \\
+    \midrule
+    0 -- 0.25      & free    & 0.25 & --     & 0.625 & $\pm$0.005 & $>$1000 \\
+    0.25 -- 1.25   & bearing & 0.30 & 0.677 & 0.875 & k6 & 4.20 \\
+    1.25 -- 2.00   & free    & 0.35 & 0.948 & 1.250 & $\pm$0.005 & 4.45 \\
+    2.00 -- 3.50   & gear 3  & 0.40 & 1.602 & 1.750 & k6 & 2.59 \\
+    3.50 -- 7.50   & free    & 0.50 & 1.648 & 2.625 & $\pm$0.005 & 7.70 \\
+    7.50 -- 9.50   & gear 4  & 0.40 & 2.055 & 2.125 & k6 & 2.20 \\
+    9.50 -- 10.25  & free    & 0.35 & 1.625 & 1.750 & $\pm$0.005 & 2.48 \\
+    10.25 -- 11.25 & bearing & 0.30 & 1.184 & 1.250 & k6 & 2.34 \\
+    11.25 -- 11.5  & free    & 0.25 & --     & 0.875 & $\pm$0.005 & $>$1000 \\
+    \bottomrule
+  \end{tabular}
+
+  \smallskip
+  \footnotesize Required d meets $n = 2$ fatigue well design d is the
+  standard size actually used. After Min FOS is the lowest of the static and fatigue factors
+  of safety along that section after design considerations are applied.
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \img{redesign_print.png}
+  \caption{Redesigned Countershaft Design Print (solver output, to scale)}
+  \label{fig:redesign-print}
+\end{figure}
+
+Figure~\ref{fig:redesign-fos} shows the factor of safety along the redesigned shaft.
+Fatigue still governs. The lowest factor of safety is $n_f = 2.20$ (Modified Goodman)
+at the x = 7.5~in shoulder, where the 2.125~in gear 4 seat meets the center section
+($K_f = 1.93$, $K_{fs} = 1.80$). The lowest static factor of safety is $n_s = 6.51$
+(MSST) at the x = 3.5~in shoulder. Compared with the existing shaft
+(Table~\ref{tab:stepped}), the governing fatigue factor of safety rises from 0.022 to
+2.20, which is almost a 100x improvement!
+
+\begin{figure}[H]
+  \centering
+  \img{redesign_fos.png}
+  \caption{Factor of Safety Along the Redesigned Countershaft (AISI 1020)}
+  \label{fig:redesign-fos}
+\end{figure}
+
+The stiffer shaft also resolves the deflection problem of
+Figure~\ref{fig:defl-stepped}. Table~\ref{tab:redesign-defl} compares the redesigned
+shaft with typical limits for spur gears and deep-groove ball bearings
+(Shigley Table 7-2).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Deflection and Slope of the Redesigned Countershaft}
+  \label{tab:redesign-defl}
+  \begin{tabular}{lccc}
+    \toprule
+    Location & Deflection (in) & Slope (rad) & Typical limit \\
+    \midrule
+    Bearing A (x = 0.75 in)  & --      & 0.00033 & slope $<$ 0.001 (ball) \\
+    Gear 3 (x = 2.719 in)    & 0.00046 & 0.00017 & defl.\ $<$ 0.010 in, slope $<$ 0.0005 \\
+    Gear 4 (x = 8.531 in)    & 0.00070 & 0.00017 & defl.\ $<$ 0.010 in, slope $<$ 0.0005 \\
+    Bearing B (x = 10.75 in) & --      & 0.00046 & slope $<$ 0.001 (ball) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The solver also sized square keys for both gears to $n = 2$ against 1018
+cold-drawn key stock ($S_y$ = 54~ksi): a 3/8 $\times$ 3/8~in key at least 0.92~in long
+for gear 3, and a 1/2 $\times$ 1/2~in key at least 0.57~in long for gear 4. One important callout is that fatigue results above do not yet include the keyseats as stress raisers; Shigley
+Table 7-1 suggests $K_t = 2.14$ and $K_{ts} = 3.0$ for an end-milled keyseat. Which shows that another recursive design check should be added to the solver.
+% TODO: add kf/kfs at the gear seats for the keyseats and re-run.
+
+
+\subsection{Bearing Analysis}
+
+\subsubsection{Background \& Scope:}
+A power transmitting shaft only goes so far on its own, a key piece of
+delivering a gearbox design is spec'ing bearings that one, fit our current
+design and two, can deliver life we need over our customers applications. A
+key statement to start with out of the box is we are not designing our own
+bearings for our application, we are instead looking to find a commercial off
+the shelf (COTS) option that satisfies our applications needs. A manufacturer
+that provides the data we need for analysis as an example is SKF.
+
+\subsubsection{Bearing Selection}
+From our above loading analysis, we start with the loadings at the critical
+section we need to move forward with:
+\begin{gather*}
+  F_{Ay} = -21.75\ \text{lbf}\\
+  F_{Az} = 383.31\ \text{lbf}\\
+  F_{By} = 1862.75\ \text{lbf}\\
+  F_{Bz} = 942.99\ \text{lbf}
+\end{gather*}
+Considering the fact that our design uses spur gears, there will only be
+radial loads acting on each bearing.
+\[ F_a = 0 \]
+Then we solved for magnitudes of the forces ($F_D$) acting on each bearing
+using the below equations:
+\begin{gather*}
+  F_r = \sqrt{F_y^{\,2} + F_z^{\,2}}\\
+  F_D = a_f\cdot F_r
+\end{gather*}
+We then found the dynamic load ratings ($C_{10}$) for each bearing, using the
+below equations (no application factor as it was applied above):
+\begin{gather*}
+  C_{10} = F_D\left[\frac{x_D}{x_0 + \left(\theta - x_0\right)\left(1 - R_D\right)^{\frac{1}{b}}}\right]^{\frac{1}{a}}\\
+  x_D = \frac{L\,60\,n}{10^6}
+\end{gather*}
+With $x_0$, $\theta$, and $b$ values taken from the textbook table 11-6 for the
+$10^6$ life rating, and $a = 3$ for ball bearings.
+
+After obtaining both $C_{10}$ values, we used the bearing with the larger value
+to base our selection on, as it carries a greater load. It is important to
+note that our design could cut costs by replacing bearing A, the
+lower-$C_{10}$-rated bearing, with one that does not match bearing B, and
+rather is only fit to support the load that bearing A requires.
+
+Then, using the catalog provided by this manufacturer's website:
+\href{https://www.skf.com/us/products/rolling-bearings/ball-bearings/deep-groove-ball-bearings?system=imperial&language=en&locale=en-us&category=Deep\%20groove\%20ball\%20bearings&contentstack_taxonomy_uid=blt634a650a928c34a2&sort=PIM001\%7CFloating\%20point\%7CASCENDING&dimension_histogram_3889917373=Basic\%20dynamic\%20load\%20rating\%7C14078.0000000000:214917.0000000000}{SKF Ball Bearing Catalog}
+
+We sorted by bore diameter size smallest-to-largest, within a range of
+$C_{10}$ values larger than our minimum. Picking the first three
+smallest-diameter options with online listings for purchase, we selected the
+cheapest possible bearing, SKF 310-2Z, at \$259.70/each.
+
+View any hand calculations in the appendix under ``BEARING CALCULATIONS.''
+
+\subsubsection{Bearing Requirements for the Redesigned Shaft}
+The solver repeats this C10 calculation from the support reactions of the redesigned
+shaft, using the inputs in Table~\ref{tab:bearing-inputs}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Bearing Design Inputs}
+  \label{tab:bearing-inputs}
+  \begin{tabular}{lr}
+    \toprule
+    Design life & 15,000 h \\
+    Speed & 389.375 RPM \\
+    Design life, $L_D$ & $3.50\times10^8$ rev \\
+    Catalog rating life, $L_R$ & $10^6$ rev \\
+    Reliability per bearing (combined) & 0.95 (0.9025) \\
+    Application factor, $a_f$ & 1.2 \\
+    Load-life exponent, $a$ (ball) & 3 \\
+    Weibull $x_0$, $\theta$, $b$ & 0.02, 4.459, 1.483 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Minimum Bearing Ratings for the Redesigned Shaft}
+  \label{tab:bearing-c10}
+  \begin{tabular}{lcccc}
+    \toprule
+    Bearing & Radial load (lbf) & Design load $a_f F_r$ (lbf) & Min C10 (lbf) & Seat d (in) \\
+    \midrule
+    A (x = 0.75 in)  & 421.8   & 506.2   & 4,188  & 0.875 \\
+    B (x = 10.75 in) & 2,003.5 & 2,404.2 & 19,889 & 1.250 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Bearing B, next to gear 4, carries almost five times the load of bearing A and needs a
+C10 of about 19,900~lbf (88.5~kN). That rating is far beyond what a deep-groove ball
+bearing with a 1.25~in bore can offer, so the bearing, not shaft stress, should drive
+the bearing B journal diameter. The SKF 310-2Z selected above also has a 50~mm bore,
+which does not match the 1.25~in seat. Three options reduce the requirement, one a design
+life that reflects actual mower duty rather than 15,000~h at full power
+($C_{10} \propto L_D^{1/3}$), a cylindrical roller bearing at B, or a smaller gear 4
+tangential load, which is expanded in the section below.
+% TODO: choose the design life and bearing type, select catalog bearings, and set the
+%       bearing seat diameters to their bores.
+
+\subsection{Gear Analysis}
+\label{sec:gears}
+The solver rates gears 3 and 4 against their mates using the AGMA bending and
+contact (pitting) equations (Shigley Ch.~14), and recommends the smallest face width
+that meets both targets. Table~\ref{tab:gear-inputs} lists the inputs. Both gears are
+6~teeth/in spur gears: gear 3 has 72 teeth and meshes with a 16-tooth gear 2
+(4.5:1), and gear 4 has 16 teeth and meshes with a 48-tooth gear 5 (3:1), for a
+13.5:1 overall reduction.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Gear Design Inputs}
+  \label{tab:gear-inputs}
+  \begin{tabular}{lr}
+    \toprule
+    Design life & 15,000 h \\
+    Reliability & 0.99 \\
+    AGMA quality number, $Q_v$ & 6 \\
+    Overload factor, $K_o$ & 1.0 \\
+    Material & Grade 1 through-hardened steel, 240 HB \\
+    Bending / contact strength, $S_t$ / $S_c$ & 31,352 / 106,380 psi \\
+    Bending safety factor target, $S_F$ & 2 \\
+    Contact safety factor target, $S_H$ & $\sqrt{2} = 1.414$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{AGMA Rating of the Countershaft Gears (first pass)}
+  \label{tab:gear-rating}
+  \begin{tabular}{lcc}
+    \toprule
+    Quantity & Gear 3 & Gear 4 \\
+    \midrule
+    Teeth / mate teeth & 72 / 16 & 16 / 48 \\
+    Pitch diameter (in) & 12.0 & 2.67 \\
+    Transmitted load, $W_t$ (lbf) & 539.5 & 2,424.9 \\
+    Pitch line velocity (ft/min) & 1,223 & 272 \\
+    Dynamic factor, $K_v$ & 1.46 & 1.22 \\
+    Rim thickness factor, $K_B$ & 1.0 & 4.125 \\
+    Bending geometry factor, $J$ (estimated) & 0.41 & 0.30 \\
+    Min face width for targets (in) & 3.74 & 116.6 \\
+    Recommended face width (in) & 3.75 & 116.75 \\
+    Face width guideline, 3$p$ to 5$p$ (in) & 1.57 -- 2.62 & 1.57 -- 2.62 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Gear 3 can carry its load, but only at a 3.75~in face, wider than the 5$p$ guideline.
+Gear 4 cannot: it would need a face width of over 116~in which is longer then the entire shaft! Two problems now arrise at gear 4. It must carry \SI{2425}{lbf}, 4.5 times the load on gear 3, on a 2.67~in pitch diameter. And once the shaft grows to 2.125~in, almost no rim is left between thetooth roots and the shaft bore (root diameter about 2.25~in), so the rim factor $K_B$ rises to 4.1. Fixing the shaft therefore exposes gear 4 itself as yet another undersized part
+of the existing design.
+
+
+Table~\ref{tab:gear-options} shows how the main gear design options change the result. Each option keeps the 3:1 second stage, and all of them change only gear 4 and the gear material.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Gear 4 Design Options (solver runs, shaft re-sized in each)}
+  \label{tab:gear-options}
+  \begin{tabular}{lccccc}
+    \toprule
+     & First pass & A & B & C & D \\
+    \midrule
+    Gear 4 pitch (teeth/in) & 6 & 4 & 4 & 4 & 4 \\
+    Gear 4 teeth / diameter (in) & 16 / 2.67 & 16 / 4.0 & 16 / 4.0 & 16 / 4.0 & 16 / 4.0 \\
+    Gear material & 240 HB & 240 HB & 300 HB & carburized$^\dagger$ & 300 HB \\
+    Design life (h) & 15,000 & 15,000 & 15,000 & 15,000 & 3,000 \\
+    \midrule
+    Gear 4 $W_t$ (lbf) & 2,425 & 1,619 & 1,619 & 1,619 & 1,619 \\
+    Gear 3 face width (in) & 3.75 & 3.75 & 2.50 & 1.125 & 2.25 \\
+    Gear 4 face width (in) & 116.75 & 6.75 & 4.375 & 1.875 & 4.00 \\
+    Gear 4 seat d (in) & 2.125 & 1.875 & 1.875 & 1.875 & 1.875 \\
+    Bearing B min C10 (lbf) & 19,889 & 13,025 & 13,025 & 13,025 & 7,617 \\
+    Shaft fatigue FOS & 2.20 & 2.12 & 2.12 & 2.12 & 2.12 \\
+    \bottomrule
+  \end{tabular}
+
+  \smallskip
+  \footnotesize $^\dagger$Carburized and hardened, $S_t$ = 55,000~psi,
+  $S_c$ = 180,000~psi. Face width guideline at 4 teeth/in: 2.36 -- 3.93~in.
+\end{table}
+
+A coarser pitch and a larger gear 4 cut its tangential load by a third, which also
+shrinks the shaft and the bearing B requirement. The gear material then decides the face width: through-hardened 300~HB steel brings gear 4 near the guideline, and carburized teeth give ample margin at a much narrower face. Options A\&B break the 5$p$ guideline, so we move to recommend either C or D for future production runs, letting White Tundra find out which is easier to source through their supply chain.
+% TODO: pick the iteration-2 configuration (gear 4 size, material, design life), re-run,
+%       and update Tables redesign / bearing-c10 / gear-rating with the final values.
+
+% =====================================================================
+\section{Computational Analysis}
+As seen throughout the report we created a static and dynamic loading solver,
+which gives loading vectors with respective position, along with support types
+and locations computationally back up our findings. This program returns plots
+along with a printed report in the terminal. The most recent version of the
+solver along with configuration files used to describe our various design cases
+can be found in a public GitHub. 
+\href{https://github.com/THESLIPERYTROUT/beam-stress-sim}{repo}.
+
+% =====================================================================
+\section{Conclusion}
+Our design journey led us to find some pretty critical design flaws with the existing gearbox design. Well almost shockingly bad, problems like this can and will show up in field, hence why our design group was called in. We thoroughly developed a pretty universal design tool to aid with future design easily and well grounding its results in analytical methods on our own. We worked through our assumptions, improving our models and methods as we learned, and feel very confident as we end this journey to not only say we have a design that would excel in the field but that we can further design successful solutions in our careers to come! 
+% =====================================================================
+\clearpage
+\appendix
+\section{Appendix}
+
+\noindent Project Report Guidlines.pdf
+
+\subsection*{A (Loading Hand Calculations):}
+
+\begin{center}
+  \img[0.9\linewidth]{image13.png}\par\medskip
+  \img[0.9\linewidth]{image14.jpg}\par\medskip
+  \img[0.9\linewidth]{image15.jpg}\par\medskip
+  \img[0.9\linewidth]{image16.jpg}\par\medskip
+  \img[0.45\linewidth]{image17.jpg}\hfill\img[0.45\linewidth]{image18.jpg}\par\medskip
+  \img[0.9\linewidth]{image19.jpg}\par\medskip
+  \img[0.9\linewidth]{image20.png}\par\medskip
+  \img[0.9\linewidth]{image21.png}\par\medskip
+  \img[0.9\linewidth]{image22.jpg}\par\medskip
+  \img[0.9\linewidth]{image23.png}\par\medskip
+  \img[0.9\linewidth]{image24.png}\par\medskip
+  \img[0.9\linewidth]{image25.png}\par\medskip
+  \img[0.9\linewidth]{image26.jpg}\par\medskip
+  \img[0.9\linewidth]{image27.png}
+\end{center}
+
+\subsection*{BEARING CALCULATIONS:}
+
+\begin{center}
+  \img[0.9\linewidth]{image28.png}\par\medskip
+  \img[0.9\linewidth]{image29.png}\par\medskip
+  \img[0.9\linewidth]{image30.png}\par\medskip
+  \img[0.9\linewidth]{image31.png}\par\medskip
+  \img[0.9\linewidth]{image32.png}\par\medskip
+  \img[0.9\linewidth]{image33.png}\par\medskip
+  \img[0.9\linewidth]{image34.png}
+\end{center}
+
+\noindent studio 0B.docx\\
+Studio 0A.docx\\
+beam\_stress\_sim.py\\
+gear\_shaft.toml
+
+\subsection*{Material Analysis Reports:}
+Full output from the Python static loading solver (beam-stress-sim, commit 8ac7d8e) for
+each material analyzed in Table~\ref{tab:uniform} (gear\_shaft\_AISI1020.toml and
+gear\_shaft\_cast\_iron.toml, 0.5 in diameter), followed by the existing stepped shaft
+analyzed in Tables~\ref{tab:kt}--\ref{tab:reqd} and the redesigned countershaft of
+Section~\ref{sec:redesign}.
+
+\subsubsection*{AISI 1020 Steel Report}
+{\scriptsize
+\begin{verbatim}
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : cases/gear_shaft_AISI1020.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                       9    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   3,600     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               42,750   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+     1.5          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear     1.5         0    539.543   196.378     3,237.26            0            0
+  driven gear     7.25         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction       0         0   21.8916  -383.517            0            0            0
+  reaction       9         0  1,863.48  -943.616            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -1,651.24  lbf*in  7.2495
+  Bending M_z         3,260.81  lbf*in  7.2495
+  Resultant bending   3,655.06  lbf*in  7.2495
+  Torque T            3,237.26  lbf*in  1.5004
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                    Value    Unit
+  ----------------------  ---------  ------
+  Position x                 7.2495      in
+  Current diameter              0.5      in
+  Von Mises stress          375,367     psi
+  Normal stress sigma_x     297,841     psi
+  Torsional shear tau_xy    131,898     psi
+  Factor of safety           0.1074       -
+  Bending M_y             -1,651.24  lbf*in
+  Bending M_z              3,260.81  lbf*in
+  Resultant bending        3,655.06  lbf*in
+  Torque T                 3,237.26  lbf*in
+  Deflection y              -0.1402      in
+  Deflection z               0.0839      in
+  Slope about y              0.0587     rad
+  Slope about z             -0.0371     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center                148,921   psi
+  Mohr circle radius / max shear    198,933   psi
+  Principal stress sigma_1          347,854   psi
+  Principal stress sigma_2        -50,012.4   psi
+  Principal angle (2D)              20.7655   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                      Value  Unit
+  --------------------------  -------  ----
+  Maximum torsional shear     131,845   psi
+  Maximum MSST/Tresca shear   198,642   psi
+  Estimated factor of safety   0.1076     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        7.2495      in
+  Required diameter           1.3251      in
+  Current diameter               0.5      in
+  Current factor of safety    0.1074       -
+  Torque at sizing section  3,237.26  lbf*in
+
+DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.6852   8.8725           0.5         1.3251       0.8251   0.1074     7.2495
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                         Value         Unit
+  ------------------------------  ------  -----------
+  Ultimate strength Sut           57,250          psi
+  Unmodified endurance limit Se'  28,625          psi
+  Surface factor ka (machined)     0.925            -
+  Size factor kb                  0.9447            -
+  Load factor kc                       1            -
+  Temperature factor kd                1  - (at 70 F)
+  Reliability factor ke (0.5)          1            -
+  Endurance limit Se              25,016          psi
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                            Value  Unit
+  --------------------------------  -------  ----
+  Fatigue position x                 7.2495    in
+  Fatigue section diameter              0.5    in
+  Fatigue Kf (bending)                    1     -
+  Fatigue Kfs (torsion)                   1     -
+  Alternating bending sigma_a       297,841   psi
+  Mean axial sigma_m                      0   psi
+  Alternating torsion tau_a               0   psi
+  Mean torsion tau_m                131,898   psi
+  Von Mises alternating sigma_a'    297,841   psi
+  Von Mises mean sigma_m'           228,454   psi
+  Fatigue factor of safety           0.0629     -
+  Langer yield FOS at this section   0.1139     -
+  Minimum Langer yield FOS           0.1139     -
+  Minimum Langer yield FOS at x      7.2495    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             0.0629   0.0629         7.2495           1.6357            7.2495
+  Gerber                                  0.0762   0.0762         7.2495            1.537            7.2495
+  ASME elliptic                           0.0766   0.0766         7.2495           1.5343            7.2495
+  Soderberg                                0.058    0.058         7.2495           1.6779            7.2495
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x     7.2495    in
+  Fatigue required diameter        1.6357    in
+  Fatigue current diameter            0.5    in
+
+FATIGUE DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.4001    8.925           0.5         1.6357       1.1357   0.0629     7.2495
+==============================================================================
+\end{verbatim}
+}
+
+\subsubsection*{ASTM A48 Class 30 Cast Iron Report}
+{\scriptsize
+\begin{verbatim}
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : cases/gear_shaft_cast_iron.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                       9    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   3,600     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               30,000   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+     1.5          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear     1.5         0    539.543   196.378     3,237.26            0            0
+  driven gear     7.25         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction       0         0   21.8916  -383.517            0            0            0
+  reaction       9         0  1,863.48  -943.616            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -1,651.24  lbf*in  7.2495
+  Bending M_z         3,260.81  lbf*in  7.2495
+  Resultant bending   3,655.06  lbf*in  7.2495
+  Torque T            3,237.26  lbf*in  1.5004
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                    Value    Unit
+  ----------------------  ---------  ------
+  Position x                 7.2495      in
+  Current diameter              0.5      in
+  Von Mises stress          375,367     psi
+  Normal stress sigma_x     297,841     psi
+  Torsional shear tau_xy    131,898     psi
+  Factor of safety           0.0754       -
+  Bending M_y             -1,651.24  lbf*in
+  Bending M_z              3,260.81  lbf*in
+  Resultant bending        3,655.06  lbf*in
+  Torque T                 3,237.26  lbf*in
+  Deflection y              -0.1402      in
+  Deflection z               0.0839      in
+  Slope about y              0.0587     rad
+  Slope about z             -0.0371     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center                148,921   psi
+  Mohr circle radius / max shear    198,933   psi
+  Principal stress sigma_1          347,854   psi
+  Principal stress sigma_2        -50,012.4   psi
+  Principal angle (2D)              20.7655   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                      Value  Unit
+  --------------------------  -------  ----
+  Maximum torsional shear     131,845   psi
+  Maximum MSST/Tresca shear   198,642   psi
+  Estimated factor of safety   0.0755     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        7.2495      in
+  Required diameter           1.4911      in
+  Current diameter               0.5      in
+  Current factor of safety    0.0754       -
+  Torque at sizing section  3,237.26  lbf*in
+
+DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.4801     8.91           0.5         1.4911       0.9911   0.0754     7.2495
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                           Value         Unit
+  ------------------------------  --------  -----------
+  Ultimate strength Sut             30,000          psi
+  Unmodified endurance limit Se'    15,000          psi
+  Surface factor ka (machined)      1.0978            -
+  Size factor kb                    0.9447            -
+  Load factor kc                         1            -
+  Temperature factor kd                  1  - (at 70 F)
+  Reliability factor ke (0.5)            1            -
+  Endurance limit Se              15,557.4          psi
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                            Value  Unit
+  --------------------------------  -------  ----
+  Fatigue position x                 7.2495    in
+  Fatigue section diameter              0.5    in
+  Fatigue Kf (bending)                    1     -
+  Fatigue Kfs (torsion)                   1     -
+  Alternating bending sigma_a       297,841   psi
+  Mean axial sigma_m                      0   psi
+  Alternating torsion tau_a               0   psi
+  Mean torsion tau_m                131,898   psi
+  Von Mises alternating sigma_a'    297,841   psi
+  Von Mises mean sigma_m'           228,454   psi
+  Fatigue factor of safety           0.0374     -
+  Langer yield FOS at this section   0.0799     -
+  Minimum Langer yield FOS           0.0799     -
+  Minimum Langer yield FOS at x      7.2495    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             0.0374   0.0374         7.2495           1.9523            7.2495
+  Gerber                                  0.0459   0.0459         7.2495           1.8264            7.2495
+  ASME elliptic                           0.0485   0.0485         7.2495           1.7977            7.2495
+  Soderberg                               0.0374   0.0374         7.2495           1.9523            7.2495
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x     7.2495    in
+  Fatigue required diameter        1.9523    in
+  Fatigue current diameter            0.5    in
+
+FATIGUE DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.2501   8.9525           0.5         1.9523       1.4523   0.0374     7.2495
+==============================================================================
+\end{verbatim}
+}
+
+\subsubsection*{AISI 1020 Stepped Shaft Report (Existing Design)}
+{\fontsize{5}{6}\selectfont
+\begin{verbatim}
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : solver_runs/stepped_asbuilt.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                    11.5    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   4,608     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               42,750   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+   2.719          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear   2.719         0    539.543   196.378     3,237.26            0            0
+  driven gear    8.531         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction    0.75         0   104.781  -408.625            0            0            0
+  reaction   10.75         0  1,780.59  -918.507            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -2,037.82  lbf*in  8.5294
+  Bending M_z         3,950.06  lbf*in  8.5294
+  Resultant bending   4,444.74  lbf*in  8.5294
+  Torque T            3,237.26  lbf*in  2.7206
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                    Value    Unit
+  ----------------------  ---------  ------
+  Position x                 8.5294      in
+  Current diameter              0.4      in
+  Von Mises stress          836,368     psi
+  Normal stress sigma_x     707,402     psi
+  Torsional shear tau_xy    257,613     psi
+  Factor of safety           0.0488       -
+  Bending M_y             -2,037.82  lbf*in
+  Bending M_z              3,950.06  lbf*in
+  Resultant bending        4,444.74  lbf*in
+  Torque T                 3,237.26  lbf*in
+  Deflection y              -0.4343      in
+  Deflection z               0.2564      in
+  Slope about y              0.1038     rad
+  Slope about z             -0.0681     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center                353,701   psi
+  Mohr circle radius / max shear    437,572   psi
+  Principal stress sigma_1          791,273   psi
+  Principal stress sigma_2        -83,870.4   psi
+  Principal angle (2D)              18.0336   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                      Value  Unit
+  --------------------------  -------  ----
+  Maximum torsional shear     257,510   psi
+  Maximum MSST/Tresca shear   436,981   psi
+  Estimated factor of safety   0.0489     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        8.5294      in
+  Required diameter           1.3786      in
+  Current diameter               0.4      in
+  Current factor of safety    0.0488       -
+  Torque at sizing section  3,237.26  lbf*in
+
+DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.8852     1.25           0.3         0.4649       0.1649   0.5372       1.25
+     1.2503        2          0.35          0.631        0.281   0.3413          2
+     2.0004      3.5           0.4         1.1806       0.7806   0.0778        3.5
+     3.5008   7.4991           0.5         1.3319       0.8319   0.1058     7.4991
+        7.5   9.4996           0.4         1.3786       0.9786   0.0488     8.5294
+        9.5  10.2497          0.35         1.0607       0.7107   0.0719        9.5
+      10.25  10.7198           0.3         0.7815       0.4815   0.1131      10.25
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                           Value         Unit
+  ------------------------------  --------  -----------
+  Ultimate strength Sut             57,250          psi
+  Unmodified endurance limit Se'    28,625          psi
+  Surface factor ka (machined)       0.925            -
+  Size factor kb                    0.9676            -
+  Load factor kc                         1            -
+  Temperature factor kd                  1  - (at 70 F)
+  Reliability factor ke (0.5)            1            -
+  Endurance limit Se              25,620.5          psi
+
+STRESS RAISERS (Kf, Kfs applied at these stations)
+  x [in]  d [in]  D [in]  r [in]      Kt     Kts       q     qs      Kf     Kfs  Note
+  ------  ------  ------  ------  ------  ------  ------  -----  ------  ------  ----
+    0.25    0.25     0.3  0.0248  1.6067  1.3758  0.5798  0.648  1.3517  1.2435      
+    1.25     0.3    0.35  0.0248  1.6877  1.3711  0.5798  0.648  1.3987  1.2405      
+       2    0.35     0.4  0.0248  1.7603  1.3645  0.5798  0.648  1.4408  1.2362      
+     3.5     0.4     0.5  0.0248  1.8028  1.5584  0.5798  0.648  1.4655  1.3619      
+     7.5     0.4     0.5  0.0248  1.8028  1.5584  0.5798  0.648  1.4655  1.3619      
+     9.5    0.35     0.4  0.0248  1.7603  1.3645  0.5798  0.648  1.4408  1.2362      
+   10.25     0.3    0.35  0.0248  1.6877  1.3711  0.5798  0.648  1.3987  1.2405      
+   11.25    0.25     0.3  0.0248  1.6067  1.3758  0.5798  0.648  1.3517  1.2435      
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                            Value  Unit
+  --------------------------------  -------  ----
+  Fatigue position x                    7.5    in
+  Fatigue section diameter              0.4    in
+  Fatigue Kf (bending)               1.4655     -
+  Fatigue Kfs (torsion)              1.3619     -
+  Alternating bending sigma_a       876,205   psi
+  Mean axial sigma_m                      0   psi
+  Alternating torsion tau_a               0   psi
+  Mean torsion tau_m                350,838   psi
+  Von Mises alternating sigma_a'    876,205   psi
+  Von Mises mean sigma_m'           607,669   psi
+  Fatigue factor of safety           0.0223     -
+  Langer yield FOS at this section   0.0401     -
+  Minimum Langer yield FOS           0.0401     -
+  Minimum Langer yield FOS at x         7.5    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             0.0223   0.0223            7.5           1.8683               7.5
+  Gerber                                  0.0269   0.0269            7.5           1.7617               7.5
+  ASME elliptic                            0.027    0.027            7.5            1.759               7.5
+  Soderberg                               0.0207   0.0207            7.5           1.9125               7.5
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x        7.5    in
+  Fatigue required diameter        1.8683    in
+  Fatigue current diameter            0.4    in
+
+FATIGUE DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.8352     1.25           0.3         0.6267       0.3267   0.2374       1.25
+     1.2503        2          0.35         0.8691       0.5191    0.144          2
+     2.0004      3.5           0.4         1.4366       1.0366   0.0464        3.5
+     3.5008   7.4991           0.5         1.6476       1.1476   0.0616     7.4991
+        7.5   9.4996           0.4         1.8683       1.4683   0.0223        7.5
+        9.5  10.2497          0.35         1.4892       1.1392   0.0303        9.5
+      10.25  10.7323           0.3         1.0739       0.7739     0.05      10.25
+
+------------------------------------------------------------------------------
+BEARING SELECTION - ball bearings, minimum catalog rating C10
+  Radial loads are the support reactions; pick a catalog bearing with C10 at least
+  the value below, from a catalog rated at the same rating life.
+------------------------------------------------------------------------------
+
+BEARING DESIGN INPUTS
+  Quantity                               Value  Unit
+  ---------------------------------  ---------  ----
+  Design life                           15,000     h
+  Speed                                389.375   RPM
+  Design life L_D                    3.504e+08   rev
+  Catalog rating life L_R                1e+06   rev
+  Life multiple x_D = L_D / L_R        350.438     -
+  Reliability per bearing                 0.95     -
+  Combined reliability (2 bearings)     0.9025     -
+  Application factor a_f                   1.2     -
+  Load-life exponent a                       3     -
+  Weibull x0                              0.02     -
+  Weibull theta                          4.459     -
+  Weibull b                              1.483     -
+  C10 / design load                     8.2723     -
+
+MINIMUM BEARING RATING
+  x [in]  Radial load [lbf]  Design load a_f*F [lbf]  Min C10 [lbf]
+  ------  -----------------  -----------------------  -------------
+    0.75            421.846                  506.215       4,187.57
+   10.75           2,003.53                 2,404.24       19,888.6
+
+------------------------------------------------------------------------------
+KEY SIZING - square keys, inch standard sizes
+  Key size follows the shaft diameter; length is the larger of the shear and
+  crushing requirements for the gear torque.
+------------------------------------------------------------------------------
+
+KEY DESIGN INPUTS
+  Quantity               Value       Unit
+  --------------------  ------  ---------
+  Key yield strength    54,000        psi
+  Shaft yield strength  42,750        psi
+  Key factor of safety       2          -
+  Maximum key length       1.5  x shaft d
+
+RECOMMENDED KEYS
+  x [in]  Gear          Shaft d [in]  Torque [lbf*in]  Key w x h       Keyseat depth [in]  L shear [in]  L crushing [in]  Min length [in]  Max length [in]  Status  
+  ------  ------------  ------------  ---------------  --------------  ------------------  ------------  ---------------  ---------------  ---------------  --------
+   2.719  driving gear           0.4         3,237.26  3/32 x 3/32 in              0.0469       11.0825          16.1547          16.1547              0.6  TOO LONG
+   8.531  driven gear            0.4         3,237.26  3/32 x 3/32 in              0.0469       11.0825          16.1547          16.1547              0.6  TOO LONG
+  TOO LONG: the key would be longer than 1.5 d. Use a stronger key material, two keys
+  180 deg apart, a larger shaft diameter at the gear, or a spline.
+  Keep the key no longer than the gear hub. The keyseat is a stress raiser that the
+  fatigue stage does not add by itself: set kf / kfs at the gear (Shigley Table 7-1
+  suggests 2.14 / 3.0 for an end-milled keyseat) to include it.
+
+------------------------------------------------------------------------------
+GEAR DESIGN - AGMA bending and contact rating (Shigley ch. 14)
+  Each gear on this shaft is rated against its mate. The mate itself is not rated.
+------------------------------------------------------------------------------
+
+GEAR DESIGN INPUTS
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Design life                      15,000     h
+  Reliability                        0.99     -
+  AGMA quality number Qv                6     -
+  Overload factor Ko                    1     -
+  Bending safety factor target SF       2     -
+  Contact safety factor target SH  1.4142     -
+
+GEAR MESHES
+  x [in]  Gear          Type  Teeth  Mate  Pd [teeth/in]  Helix [deg]  Wt [lbf]  V [m/s]  St [psi]  Sc [psi]      Kv  KB     KR      YN      ZN       J       I
+  ------  ------------  ----  -----  ----  -------------  -----------  --------  -------  --------  --------  ------  --  -----  ------  ------  ------  ------
+   2.719  driving gear  spur     72    16              6            0   539.543   6.2141    31,352   106,380  1.4627   1  1.002  0.9552  0.9215  0.412*  0.1315
+   8.531  driven gear   spur     16    48         5.9925            0  2,424.91   1.3826    31,352   106,380  1.2229   1  1.002  0.9552  0.9215    0.3*  0.1436
+  * J estimated from a 20 deg full-depth spur table (conservative for helical gears).
+    Read J from AGMA 908-B89 or Shigley Figs 14-6 to 14-8 and set J on the gear.
+
+GEAR RATING
+  x [in]  Min face width [in]  Face width used [in]  Source         3p to 5p [in]  Bending [psi]      SF  Contact [psi]      SH  Life at targets [h]  Status     
+  ------  -------------------  --------------------  -----------  ---------------  -------------  ------  -------------  ------  -------------------  -----------
+   2.719               3.7426                  3.75  recommended   1.5708 - 2.618       4,650.79  6.4267       69,127.1  1.4153             1.55e+04  wide (> 5p)
+   8.531               33.768                33.875  recommended  1.5728 - 2.6213       6,978.71  4.2829         69,137  1.4151             1.54e+04  wide (> 5p)
+  Min face width meets both safety factor targets at the design life; a recommended width
+  is that value rounded up. Set face_width on a gear to rate that width instead.
+  Face widths outside 3 to 5 circular pitches are flagged: change the pitch (tooth count)
+  or the material to bring the width into that range.
+==============================================================================
+\end{verbatim}
+}
+
+\subsubsection*{AISI 1020 Redesigned Countershaft Report}
+{\fontsize{5}{6}\selectfont
+\begin{verbatim}
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : solver_runs/redesign_v0.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+  Shaft  : as designed - diameters sized by the solver from the [[geometry]] layout
+
+AS-DESIGNED SHAFT (inch standard sizes, 4 sizing passes)
+  #  From [in]  To [in]  Fit      Layout d [in]  Required d [in]  Design d [in]  Tolerance  Upper [in]  Lower [in]  Min FOS
+  -  ---------  -------  -------  -------------  ---------------  -------------  ---------  ----------  ----------  -------
+  1          0     0.25  free              0.25                0          0.625  general       +0.0050     -0.0050   > 1000
+  2       0.25     1.25  bearing            0.3           0.6769          0.875  k6            +0.0006     +0.0001   4.2023
+  3       1.25        2  free              0.35           0.9483           1.25  general       +0.0050     -0.0050   4.4468
+  4          2      3.5  gear               0.4            1.602           1.75  k6            +0.0007     +0.0001   2.5935
+  5        3.5      7.5  free               0.5           1.6476          2.625  general       +0.0050     -0.0050   7.7001
+  6        7.5      9.5  gear               0.4           2.0546          2.125  k6            +0.0008     +0.0001   2.2036
+  7        9.5    10.25  free              0.35           1.6245           1.75  general       +0.0050     -0.0050   2.4805
+  8      10.25    11.25  bearing            0.3           1.1838           1.25  k6            +0.0007     +0.0001   2.3407
+  9      11.25     11.5  free              0.25       3.9370e-05          0.875  general       +0.0050     -0.0050   > 1000
+  Layout d is the diameter written in the case file; Required d meets the target factor of
+  safety; Design d is rounded up to a standard size and keeps the layout's shoulders.
+  Everything below analyzes the Design d shaft.
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                    11.5    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   4,608     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               42,750   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+   2.719          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear   2.719         0    539.543   196.378     3,237.26            0            0
+  driven gear    8.531         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction    0.75         0   104.781  -408.625            0            0            0
+  reaction   10.75         0  1,780.59  -918.507            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -2,037.82  lbf*in  8.5294
+  Bending M_z         3,950.06  lbf*in  8.5294
+  Resultant bending   4,444.74  lbf*in  8.5294
+  Torque T            3,237.26  lbf*in  2.7206
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                      Value    Unit
+  ----------------------  -----------  ------
+  Position x                      3.5      in
+  Current diameter               1.75      in
+  Von Mises stress           5,797.51     psi
+  Normal stress sigma_x      2,284.66     psi
+  Torsional shear tau_xy     3,076.33     psi
+  Factor of safety             6.5136       -
+  Bending M_y                -970.349  lbf*in
+  Bending M_z                 709.531  lbf*in
+  Resultant bending          1,202.09  lbf*in
+  Torque T                   3,237.26  lbf*in
+  Deflection y            -4.0659e-04      in
+  Deflection z             4.0449e-04      in
+  Slope about y           -1.1019e-04     rad
+  Slope about z            4.7781e-05     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center               1,142.33   psi
+  Mohr circle radius / max shear   3,281.58   psi
+  Principal stress sigma_1         4,423.91   psi
+  Principal stress sigma_2        -2,139.25   psi
+  Principal angle (2D)              34.8143   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                       Value  Unit
+  --------------------------  --------  ----
+  Maximum torsional shear     3,075.11   psi
+  Maximum MSST/Tresca shear      3,279   psi
+  Estimated factor of safety    6.5188     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        8.5294      in
+  Required diameter           1.3786      in
+  Current diameter             2.125      in
+  Current factor of safety    7.3241       -
+  Torque at sizing section  3,237.26  lbf*in
+
+  All sections meet the target factor of safety (2).
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                         Value         Unit
+  ------------------------------  ------  -----------
+  Ultimate strength Sut           57,250          psi
+  Unmodified endurance limit Se'  28,625          psi
+  Surface factor ka (machined)     0.925            -
+  Size factor kb                  0.8073            -
+  Load factor kc                       1            -
+  Temperature factor kd                1  - (at 70 F)
+  Reliability factor ke (0.5)          1            -
+  Endurance limit Se              21,376          psi
+
+STRESS RAISERS (Kf, Kfs applied at these stations)
+  x [in]  d [in]  D [in]  r [in]      Kt     Kts       q     qs      Kf     Kfs  Note
+  ------  ------  ------  ------  ------  ------  ------  -----  ------  ------  ----
+    0.25   0.625   0.875  0.0248  2.0886     1.8  0.5798  0.648  1.6311  1.5184      
+    1.25   0.875    1.25  0.0248  2.2908  1.9499  0.5798  0.648  1.7483  1.6155      
+       2    1.25    1.75  0.0248  2.4741  2.1145  0.5798  0.648  1.8546  1.7222      
+     3.5    1.75   2.625  0.0248   2.809  2.3025  0.5798  0.648  2.0488   1.844      
+     7.5   2.125   2.625  0.0248  2.6049  2.2375  0.5798  0.648  1.9305  1.8019      
+     9.5    1.75   2.125  0.0248  2.4713  2.1155  0.5798  0.648   1.853  1.7228      
+   10.25    1.25    1.75  0.0248  2.4741  2.1145  0.5798  0.648  1.8546  1.7222      
+   11.25   0.875    1.25  0.0248  2.2908  1.9499  0.5798  0.648  1.7483  1.6155      
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                             Value  Unit
+  --------------------------------  --------  ----
+  Fatigue position x                     7.5    in
+  Fatigue section diameter             2.125    in
+  Fatigue Kf (bending)                1.9305     -
+  Fatigue Kfs (torsion)               1.8019     -
+  Alternating bending sigma_a       7,698.42   psi
+  Mean axial sigma_m                       0   psi
+  Alternating torsion tau_a                0   psi
+  Mean torsion tau_m                3,096.02   psi
+  Von Mises alternating sigma_a'    7,698.42   psi
+  Von Mises mean sigma_m'           5,362.47   psi
+  Fatigue factor of safety            2.2036     -
+  Langer yield FOS at this section    4.5566     -
+  Minimum Langer yield FOS            3.9279     -
+  Minimum Langer yield FOS at x          3.5    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             2.2036   2.2036            7.5           2.0546               7.5
+  Gerber                                  2.6106   2.3407          10.25           1.9373               7.5
+  ASME elliptic                           2.6222   2.3407          10.25           1.9344               7.5
+  Soderberg                               2.0594   2.0594            7.5           2.1035               7.5
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x        7.5    in
+  Fatigue required diameter        2.0546    in
+  Fatigue current diameter          2.125    in
+
+  All sections meet the target factor of safety (2).
+
+------------------------------------------------------------------------------
+BEARING SELECTION - ball bearings, minimum catalog rating C10
+  Radial loads are the support reactions; pick a catalog bearing with C10 at least
+  the value below, from a catalog rated at the same rating life.
+------------------------------------------------------------------------------
+
+BEARING DESIGN INPUTS
+  Quantity                               Value  Unit
+  ---------------------------------  ---------  ----
+  Design life                           15,000     h
+  Speed                                389.375   RPM
+  Design life L_D                    3.504e+08   rev
+  Catalog rating life L_R                1e+06   rev
+  Life multiple x_D = L_D / L_R        350.438     -
+  Reliability per bearing                 0.95     -
+  Combined reliability (2 bearings)     0.9025     -
+  Application factor a_f                   1.2     -
+  Load-life exponent a                       3     -
+  Weibull x0                              0.02     -
+  Weibull theta                          4.459     -
+  Weibull b                              1.483     -
+  C10 / design load                     8.2723     -
+
+MINIMUM BEARING RATING
+  x [in]  Radial load [lbf]  Design load a_f*F [lbf]  Min C10 [lbf]
+  ------  -----------------  -----------------------  -------------
+    0.75            421.846                  506.215       4,187.57
+   10.75           2,003.53                 2,404.24       19,888.6
+
+------------------------------------------------------------------------------
+KEY SIZING - square keys, inch standard sizes
+  Key size follows the shaft diameter; length is the larger of the shear and
+  crushing requirements for the gear torque.
+------------------------------------------------------------------------------
+
+KEY DESIGN INPUTS
+  Quantity               Value       Unit
+  --------------------  ------  ---------
+  Key yield strength    54,000        psi
+  Shaft yield strength  42,750        psi
+  Key factor of safety       2          -
+  Maximum key length       1.5  x shaft d
+
+RECOMMENDED KEYS
+  x [in]  Gear          Shaft d [in]  Torque [lbf*in]  Key w x h     Keyseat depth [in]  L shear [in]  L crushing [in]  Min length [in]  Max length [in]  Status
+  ------  ------------  ------------  ---------------  ------------  ------------------  ------------  ---------------  ---------------  ---------------  ------
+   2.719  driving gear          1.75         3,237.26  3/8 x 3/8 in              0.1875        0.6333           0.9231           0.9231            2.625  ok    
+   8.531  driven gear          2.125         3,237.26  1/2 x 1/2 in                0.25        0.3911           0.5702           0.5702           3.1875  ok    
+  Keep the key no longer than the gear hub. The keyseat is a stress raiser that the
+  fatigue stage does not add by itself: set kf / kfs at the gear (Shigley Table 7-1
+  suggests 2.14 / 3.0 for an end-milled keyseat) to include it.
+
+------------------------------------------------------------------------------
+GEAR DESIGN - AGMA bending and contact rating (Shigley ch. 14)
+  Each gear on this shaft is rated against its mate. The mate itself is not rated.
+------------------------------------------------------------------------------
+
+GEAR DESIGN INPUTS
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Design life                      15,000     h
+  Reliability                        0.99     -
+  AGMA quality number Qv                6     -
+  Overload factor Ko                    1     -
+  Bending safety factor target SF       2     -
+  Contact safety factor target SH  1.4142     -
+
+GEAR MESHES
+  x [in]  Gear          Type  Teeth  Mate  Pd [teeth/in]  Helix [deg]  Wt [lbf]  V [m/s]  St [psi]  Sc [psi]      Kv     KB     KR      YN      ZN       J       I
+  ------  ------------  ----  -----  ----  -------------  -----------  --------  -------  --------  --------  ------  -----  -----  ------  ------  ------  ------
+   2.719  driving gear  spur     72    16              6            0   539.543   6.2141    31,352   106,380  1.4627      1  1.002  0.9552  0.9215  0.412*  0.1315
+   8.531  driven gear   spur     16    48         5.9925            0  2,424.91   1.3826    31,352   106,380  1.2229  4.125  1.002  0.9552  0.9215    0.3*  0.1436
+  * J estimated from a 20 deg full-depth spur table (conservative for helical gears).
+    Read J from AGMA 908-B89 or Shigley Figs 14-6 to 14-8 and set J on the gear.
+
+GEAR RATING
+  x [in]  Min face width [in]  Face width used [in]  Source         3p to 5p [in]  Bending [psi]      SF  Contact [psi]      SH  Life at targets [h]  Status     
+  ------  -------------------  --------------------  -----------  ---------------  -------------  ------  -------------  ------  -------------------  -----------
+   2.719               3.7426                  3.75  recommended   1.5708 - 2.618       4,650.79  6.4267       69,127.1  1.4153             1.55e+04  wide (> 5p)
+   8.531              116.632                116.75  recommended  1.5728 - 2.6213         14,930   2.002       49,789.8  1.9649             1.58e+04  wide (> 5p)
+  Min face width meets both safety factor targets at the design life; a recommended width
+  is that value rounded up. Set face_width on a gear to rate that width instead.
+  KB > 1: the rim between the tooth roots and the shaft is thin (backup ratio below 1.2).
+  Face widths outside 3 to 5 circular pitches are flagged: change the pitch (tooth count)
+  or the material to bring the width into that range.
+==============================================================================
+\end{verbatim}
+}
+
+\end{document}

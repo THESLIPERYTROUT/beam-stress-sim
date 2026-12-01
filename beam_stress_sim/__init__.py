@@ -109,4 +109,4 @@ from .gears import (
     stress_cycle_factors,
 )
 from .plots.print import draw_design_print, plot_design_print, save_design_print
-from .solver import FIGURE_NAMES, Solution, analyze_case, figure_names, plot_case, run_case, solve_case
+from .solver import FIGURE_NAMES, Solution, analyze_case, figure_names, plot_case, run_case, save_figures, solve_case

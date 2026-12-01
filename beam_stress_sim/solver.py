@@ -9,6 +9,7 @@ The solver pipeline: one function call per stage, in order.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -146,6 +147,30 @@ def plot_case(solution):
     if s.fatigue is not None:
         plot_fatigue_fos(s.x, s.fos_msst, s.fatigue, case)
         plot_fatigue_diagram(s.x, s.fatigue, case)
+
+
+def save_figures(solution, directory, dpi=200):
+    """Write every figure of plot_case as <directory>/<name>.png and return the paths."""
+    import matplotlib.pyplot as plt
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    names, saved = list(figure_names(solution)), []
+
+    def save_open_figures(*args, **kwargs):
+        for number in plt.get_fignums():
+            fig = plt.figure(number)
+            name = names[len(saved)] if len(saved) < len(names) else f"figure_{len(saved) + 1}"
+            saved.append(directory / f"{name}.png")
+            fig.savefig(saved[-1], dpi=dpi)
+            plt.close(fig)
+
+    show, plt.show = plt.show, save_open_figures
+    try:
+        plot_case(solution)
+    finally:
+        plt.show = show
+    return saved
 
 
 def run_case(case, show_plots=True):

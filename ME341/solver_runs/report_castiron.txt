@@ -1,0 +1,152 @@
+
+==============================================================================
+BEAM STRESS ANALYSIS
+==============================================================================
+  Case   : cases/gear_shaft_cast_iron.toml
+  Units  : Imperial (terminal report)
+  Plots  : Imperial, as labeled
+  Status : Global equilibrium verified
+
+CASE SUMMARY
+  Quantity                      Value  Unit
+  -----------------------  ----------  ----
+  Beam length                       9    in
+  Mesh spacing setting     2.5000e-03    in
+  Mesh points                   3,600     -
+  Young's modulus          2.9008e+07   psi
+  Yield strength               30,000   psi
+  Target factor of safety           2     -
+
+DRIVING GEARS
+  x [in]  Power [hp]  Speed [RPM]
+  ------  ----------  -----------
+     1.5          20      389.375
+
+APPLIED LOADS
+  Type          x [in]  Fx [lbf]   Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  ------------  ------  --------  ---------  --------  -----------  -----------  -----------
+  driving gear     1.5         0    539.543   196.378     3,237.26            0            0
+  driven gear     7.25         0  -2,424.91  1,130.76    -3,237.26            0            0
+
+SUPPORT REACTIONS
+  Type      x [in]  Fx [lbf]  Fy [lbf]  Fz [lbf]  Mx [lbf*in]  My [lbf*in]  Mz [lbf*in]
+  --------  ------  --------  --------  --------  -----------  -----------  -----------
+  reaction       0         0   21.8916  -383.517            0            0            0
+  reaction       9         0  1,863.48  -943.616            0            0            0
+
+PEAK INTERNAL MOMENTS (signed values at maximum magnitude)
+  Quantity               Value    Unit  x [in]
+  -----------------  ---------  ------  ------
+  Bending M_y        -1,651.24  lbf*in  7.2495
+  Bending M_z         3,260.81  lbf*in  7.2495
+  Resultant bending   3,655.06  lbf*in  7.2495
+  Torque T            3,237.26  lbf*in  1.5004
+
+CRITICAL SECTION (minimum MSST/Tresca factor of safety)
+  Quantity                    Value    Unit
+  ----------------------  ---------  ------
+  Position x                 7.2495      in
+  Current diameter              0.5      in
+  Von Mises stress          375,367     psi
+  Normal stress sigma_x     297,841     psi
+  Torsional shear tau_xy    131,898     psi
+  Factor of safety           0.0754       -
+  Bending M_y             -1,651.24  lbf*in
+  Bending M_z              3,260.81  lbf*in
+  Resultant bending        3,655.06  lbf*in
+  Torque T                 3,237.26  lbf*in
+  Deflection y              -0.1402      in
+  Deflection z               0.0839      in
+  Slope about y              0.0587     rad
+  Slope about z             -0.0371     rad
+
+PRINCIPAL STRESSES (critical section, plane stress)
+  Quantity                            Value  Unit
+  ------------------------------  ---------  ----
+  Mohr circle center                148,921   psi
+  Mohr circle radius / max shear    198,933   psi
+  Principal stress sigma_1          347,854   psi
+  Principal stress sigma_2        -50,012.4   psi
+  Principal angle (2D)              20.7655   deg
+
+CROSS-SECTION GRID CHECK (critical section)
+  Quantity                      Value  Unit
+  --------------------------  -------  ----
+  Maximum torsional shear     131,845   psi
+  Maximum MSST/Tresca shear   198,642   psi
+  Estimated factor of safety   0.0755     -
+
+DIAMETER SIZING (MSST/Tresca)
+  Quantity                     Value    Unit
+  ------------------------  --------  ------
+  Target factor of safety          2       -
+  Governing position x        7.2495      in
+  Required diameter           1.4911      in
+  Current diameter               0.5      in
+  Current factor of safety    0.0754       -
+  Torque at sizing section  3,237.26  lbf*in
+
+DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.4801     8.91           0.5         1.4911       0.9911   0.0754     7.2495
+
+------------------------------------------------------------------------------
+FATIGUE ANALYSIS - Modified Goodman, infinite life, rotating shaft
+  Bending is fully reversed; torque and axial load are steady.
+------------------------------------------------------------------------------
+
+ENDURANCE LIMIT (at fatigue critical section)
+  Quantity                           Value         Unit
+  ------------------------------  --------  -----------
+  Ultimate strength Sut             30,000          psi
+  Unmodified endurance limit Se'    15,000          psi
+  Surface factor ka (machined)      1.0978            -
+  Size factor kb                    0.9447            -
+  Load factor kc                         1            -
+  Temperature factor kd                  1  - (at 70 F)
+  Reliability factor ke (0.5)            1            -
+  Endurance limit Se              15,557.4          psi
+
+FATIGUE CRITICAL SECTION (minimum fatigue factor of safety)
+  Quantity                            Value  Unit
+  --------------------------------  -------  ----
+  Fatigue position x                 7.2495    in
+  Fatigue section diameter              0.5    in
+  Fatigue Kf (bending)                    1     -
+  Fatigue Kfs (torsion)                   1     -
+  Alternating bending sigma_a       297,841   psi
+  Mean axial sigma_m                      0   psi
+  Alternating torsion tau_a               0   psi
+  Mean torsion tau_m                131,898   psi
+  Von Mises alternating sigma_a'    297,841   psi
+  Von Mises mean sigma_m'           228,454   psi
+  Fatigue factor of safety           0.0374     -
+  Langer yield FOS at this section   0.0799     -
+  Minimum Langer yield FOS           0.0799     -
+  Minimum Langer yield FOS at x      7.2495    in
+
+FATIGUE CRITERIA COMPARISON (Langer yield included in required diameter)
+  Criterion                    FOS at critical x  Min FOS  Min at x [in]  Required d [in]  Governing x [in]
+  ---------------------------  -----------------  -------  -------------  ---------------  ----------------
+  Modified Goodman (selected)             0.0374   0.0374         7.2495           1.9523            7.2495
+  Gerber                                  0.0459   0.0459         7.2495           1.8264            7.2495
+  ASME elliptic                           0.0485   0.0485         7.2495           1.7977            7.2495
+  Soderberg                               0.0374   0.0374         7.2495           1.9523            7.2495
+  Gerber and ASME-elliptic fit test data closely; Goodman is linear and conservative;
+  Soderberg (yield-based) is the most conservative.
+
+FATIGUE DIAMETER SIZING (fatigue and Langer yield, Kf held fixed)
+  Quantity                          Value  Unit
+  -------------------------------  ------  ----
+  Fatigue target factor of safety       2     -
+  Fatigue governing position x     7.2495    in
+  Fatigue required diameter        1.9523    in
+  Fatigue current diameter            0.5    in
+
+FATIGUE DIAMETER RECOMMENDATIONS (sampled ranges below target FOS)
+  From [in]  To [in]  Current [in]  Required [in]  Change [in]  Min FOS  At x [in]
+  ---------  -------  ------------  -------------  -----------  -------  ---------
+     0.2501   8.9525           0.5         1.9523       1.4523   0.0374     7.2495
+==============================================================================
+

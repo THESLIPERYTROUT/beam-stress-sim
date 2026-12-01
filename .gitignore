@@ -2,3 +2,9 @@ __pycache__/
 __marimo__/
 *.egg-info/
 .venv/
+ME341/out/
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
