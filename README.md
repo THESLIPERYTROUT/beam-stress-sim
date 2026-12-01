@@ -1,7 +1,8 @@
 # beam-stress-sim
 
 Stress analysis of a round, stepped shaft or beam: support reactions, internal loads,
-deflection, static stress, infinite-life fatigue, bearing selection and key sizing. A case is one
+deflection, static stress, infinite-life fatigue, bearing selection, key sizing and gear rating. It can also
+size the shaft itself: standard diameters, fits and tolerances, drawn as a design print. A case is one
 TOML file; the solver works in SI and reports in the case's unit system (SI or Imperial).
 
 ## Run it
@@ -43,11 +44,28 @@ Reading `solve_case` in `solver.py` top to bottom is the quickest way in.
 | 6 | `fatigue.py` | Marin factors, stress concentration, fatigue criteria, fatigue sizing |
 | 7 | `bearings.py` | Minimum catalog C10 at each bearing support |
 | 8 | `keys.py` | Standard key and required key length at each gear |
+| 9 | `gears.py` | AGMA bending and contact rating of spur and helical gears, face width |
+| Design | `shaft_design.py` | Sizes the shaft: classifies sections, rounds to standard sizes, re-analyzes |
+| | `sizes.py` | Bearing bores, preferred diameters and ISO tolerance classes |
 | Output | `report.py` | The terminal report |
 | | `plots/` | One module per group of figures: preview, diagrams, section, fatigue |
 | | `solver.py` | `solve_case`, `plot_case`, `run_case` and the `Solution` they pass around |
 
-Stages 6, 7 and 8 only run when the case has a `[fatigue]`, `[bearings]` or `[keys]` section.
+Stages 6 to 9 only run when the case has a `[fatigue]`, `[bearings]`, `[keys]` or `[gears]` section.
+
+## Designing the shaft
+
+With a `[shaft_design]` section the `[[geometry]]` diameters are only a starting layout. The
+solver finds the diameter each section needs, rounds it up to a standard size (bearing seats
+to bearing bores, the rest to preferred diameters), keeps every shoulder of the layout, and
+repeats until nothing has to grow. Bearings, keys and gears are then worked out on that
+as-designed shaft. Save its drawing with:
+
+```bash
+python -m beam_stress_sim cases/gear_shaft_stepped_shaft.toml --print shaft.pdf
+```
+
+Without the section, the geometry is analyzed exactly as written.
 
 From Python:
 

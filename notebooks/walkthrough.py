@@ -77,17 +77,18 @@ def _(case_picker, contextlib, io, patch, plt, sim):
     report_text = _stdout.getvalue()
     x_arr, stresses, fos_msst = solution.x, solution.stresses, solution.fos_msst
     critical_idx, fatigue, bearings = solution.critical_idx, solution.fatigue, solution.bearings
-    keys = solution.keys
+    keys, gears, design = solution.keys, solution.gears, solution.design
 
-    # Cases without [fatigue] stop after "section".
-    figures = dict(zip(sim.FIGURE_NAMES, _figures))
+    figures = dict(zip(sim.figure_names(solution), _figures))
     return (
         bearings,
         case,
         critical_idx,
+        design,
         fatigue,
         figures,
         fos_msst,
+        gears,
         keys,
         report_text,
         stresses,
@@ -143,6 +144,65 @@ def _(case, critical_idx, fatigue, fos_msst, mo, quantity, sim, x_arr):
 @app.cell
 def _(mo, report_text):
     mo.accordion({"Full text report": mo.plain_text(report_text)})
+    return
+
+
+@app.cell(hide_code=True)
+def _(design, mo):
+    mo.stop(design is None)
+    mo.md(r"""
+    ## The as-designed shaft
+
+    This case has a `[shaft_design]` section, so the diameters in its `[[geometry]]` are
+    only a starting layout. The solver sizes the shaft before anything else:
+
+    1. Each section is classed as a **bearing seat**, a **gear seat** or **free**, from
+       where the supports and gears sit (or from a section's own `fit`).
+    2. The layout is analyzed and each section's required diameter is read off: the
+       largest of the static and fatigue requirements among its stations.
+    3. Each section is rounded **up** to a standard size, bearing seats to bearing bores
+       and the rest to preferred diameters. Every shoulder in the layout is kept, and a
+       shoulder that locates a bearing or gear is at least `min_shoulder_ratio` tall.
+    4. New diameters change the stress concentration and size factors, so the shaft is
+       analyzed again, and the loop repeats until no section has to grow.
+
+    Bearing and gear seats get a tolerance class and the rest the general tolerance.
+    Every stage below analyzes this as-designed shaft, not the layout.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(case, design, mo, quantity, sim):
+    mo.stop(design is None)
+    _scale = sim.ReportUnits(case["unit_system"]).scales["diameter"]
+    _places = 4 if case["unit_system"] == "Imperial" else 3
+    _rows = "\n".join(
+        f"| {_n} | {quantity(_s['start'], 'length')} | {quantity(_s['end'], 'length')} | {_s['fit']} "
+        f"| {quantity(_s['layout_diameter'], 'diameter')} | {quantity(_s['required_diameter'], 'diameter')} "
+        f"| **{quantity(_s['diameter'], 'diameter')}** | {_s['tolerance']} "
+        f"| {_s['upper'] / _scale:+.{_places}f} / {_s['lower'] / _scale:+.{_places}f} "
+        f"| {sim.format_number(_s['fos']) if _s['fos'] < 1000 else '> 1000'} |"
+        for _n, _s in enumerate(design.sections, start=1)
+    )
+    _warnings = "\n".join(f"- **Warning:** {_w}" for _w in design.warnings)
+    mo.md(f"""
+    Sized in {design.iterations} pass{"es" if design.iterations != 1 else ""} to
+    {design.standard} standard sizes.
+
+    | # | From | To | Fit | Layout d | Required d | Design d | Tolerance | Limits | Min FOS |
+    |---|---|---|---|---|---|---|---|---|---|
+    {_rows}
+
+    {_warnings}
+    """)
+    return
+
+
+@app.cell
+def _(design, figures, mo):
+    mo.stop(design is None)
+    figures["design_print"]
     return
 
 
@@ -593,6 +653,76 @@ def _(case, keys, mo, quantity, sim):
 
     The keyseat is also a stress raiser. The fatigue stage only includes it if the case
     sets `kf` / `kfs` at the gear.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(gears, mo):
+    mo.stop(
+        gears is None,
+        mo.md("""
+    ## 9. Gears
+
+    This case has no `[gears]` section, so no gears are rated.
+    """),
+    )
+    mo.md(r"""
+    ## 9. Gears
+
+    Each gear on the shaft is rated against its mate by the AGMA method (Shigley
+    chapter 14), for tooth bending and for surface contact (pitting). With tangential
+    load $W_t$, face width $F$, transverse diametral pitch $P_d$ and pinion pitch
+    diameter $d_P$:
+
+    $$\sigma = W_t K_o K_v K_s \frac{P_d}{F} \frac{K_m K_B}{J}, \qquad
+      S_F = \frac{S_t Y_N / (K_T K_R)}{\sigma}$$
+
+    $$\sigma_c = C_p \sqrt{W_t K_o K_v K_s \frac{K_m}{d_P F} \frac{C_f}{I}}, \qquad
+      S_H = \frac{S_c Z_N C_H / (K_T K_R)}{\sigma_c}$$
+
+    The design life enters through the stress-cycle factors $Y_N$ and $Z_N$, with
+    $N = 60 \cdot \text{hours} \cdot \text{RPM}$ load cycles. The strengths $S_t$ and
+    $S_c$ come from the Brinell hardness for grade 1 through-hardened steel, and $K_R$
+    from the reliability. A helical gear uses the transverse pressure angle and shares
+    load between teeth, which raises $I$ through the load-sharing ratio $m_N$:
+
+    $$I = \frac{\cos\phi_t \sin\phi_t}{2 m_N} \frac{m_G}{m_G + 1}$$
+
+    Both stresses fall as the face width grows, so the **minimum face width** is the one
+    that just meets both safety factor targets. If the case gives a gear a `face_width`,
+    that width is rated instead, and the life it reaches at the targets is reported.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(gears, mo, quantity, sim):
+    mo.stop(gears is None)
+
+    def _value(_g, _key, _kind="diameter"):
+        return quantity(_g[_key], _kind) if _key in _g and _g[_key] < float("inf") else "-"
+
+    _rows = "\n".join(
+        f"| {quantity(_g['position'], 'length')} | {_g['kind']} {_g['gear']} | {_g['teeth']} / {_g['mate_teeth']} "
+        f"| {quantity(_g['Wt'], 'force')} | {_value(_g, 'face_width_required')} "
+        f"| **{_value(_g, 'face_width')}** ({'given' if _g['face_width_given'] else 'recommended'}) "
+        f"| {_value(_g, 'bending_stress', 'stress')} | {sim.format_number(_g['SF']) if 'SF' in _g else '-'} "
+        f"| {_value(_g, 'contact_stress', 'stress')} | {sim.format_number(_g['SH']) if 'SH' in _g else '-'} "
+        f"| {_g['status']} |"
+        for _g in gears["gears"]
+    )
+    _note = (
+        "J is estimated from a 20° full-depth spur table for at least one gear. Read it from "
+        "AGMA 908-B89 or Shigley Figs 14-6 to 14-8 and set `J` on the gear."
+        if any(_g["J_estimated"] for _g in gears["gears"]) else ""
+    )
+    mo.md(f"""
+    | Gear at x | Gear | Teeth / mate | W<sub>t</sub> | Minimum face width | Face width used | σ | S<sub>F</sub> | σ<sub>c</sub> | S<sub>H</sub> | Status |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    {_rows}
+
+    {_note}
     """)
     return
 

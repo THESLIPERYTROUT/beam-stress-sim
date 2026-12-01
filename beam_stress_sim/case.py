@@ -10,6 +10,9 @@ from .loads import MESH_DIRECTIONS
 from .fatigue import FATIGUE_CRITERIA, SURFACE_FINISH
 from .bearings import BEARING_DEFAULTS, BEARING_EXPONENTS
 from .keys import DEFAULT_MAX_LENGTH_RATIO, KEY_STANDARDS, KEY_TYPES
+from .gears import GEAR_DEFAULTS
+from .shaft_design import DESIGN_DEFAULTS, FITS
+from .sizes import STANDARDS, is_iso_class
 
 # Case files shipped with the repo, next to the package.
 CASES_DIR = Path(__file__).resolve().parent.parent / "cases"
@@ -20,6 +23,9 @@ FATIGUE_KEYS = {"criterion", "surface_finish", "reliability", "temperature",
 BEARING_KEYS = {"design_life", "speed", "reliability", "application_factor", "type",
                 *BEARING_DEFAULTS}
 KEY_KEYS = {"type", "standard", "yield_strength", "factor_of_safety", "max_length_ratio"}
+DESIGN_KEYS = {"standard", "general_tolerance", *DESIGN_DEFAULTS}
+GEAR_KEYS = {"design_life", "bending_strength", "contact_strength", "bending_safety_factor",
+             "contact_safety_factor", "face_width_step", *GEAR_DEFAULTS}
 
 
 def _require(table, key, section):
@@ -160,6 +166,101 @@ def load_key_settings(table, unit_system, yield_strength, target_fos):
             "factor_of_safety": factor_of_safety, "max_length_ratio": max_length_ratio}
 
 
+def _unknown_keys(table, allowed, section):
+    if not isinstance(table, dict):
+        raise ValueError(f"Use a [{section}] table for {section.replace('_', ' ')} settings")
+    unknown = set(table) - allowed
+    if unknown:
+        raise KeyError(f"[{section}] has unknown key(s): {', '.join(sorted(unknown))} "
+                       f"(expected {', '.join(sorted(allowed))})")
+
+
+def parse_tolerance(value, length_unit, where):
+    """An ISO class such as "k6", or [upper, lower] deviations in the case's length unit (returned in m)."""
+    if isinstance(value, str):
+        text = value.strip()
+        if not is_iso_class(text):
+            raise ValueError(f"{where} tolerance '{value}' is not a known class (use f, g, h, js, j, k, m, n "
+                             "or p with grade 5, 6 or 7, e.g. \"k6\") or give [upper, lower]")
+        return text
+    try:
+        upper, lower = (float(v) * length_unit for v in value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{where} tolerance must be a class such as \"k6\" or [upper, lower]") from None
+    if not upper > lower:
+        raise ValueError(f"{where} tolerance [upper, lower] needs upper > lower")
+    return (upper, lower)
+
+
+def load_shaft_design_settings(table, unit_system):
+    """Validate the optional [shaft_design] section; lengths are converted to SI."""
+    _unknown_keys(table, DESIGN_KEYS, "shaft_design")
+    length_unit = INPUT_UNITS[unit_system]["length"]
+    standard = str(table.get("standard", "inch" if unit_system == "Imperial" else "metric")).strip().casefold()
+    if standard not in STANDARDS:
+        raise ValueError(f"[shaft_design] standard must be one of {', '.join(STANDARDS)}")
+    settings = {"standard": standard}
+    for key in ("bearing_tolerance", "gear_tolerance"):
+        settings[key] = parse_tolerance(table.get(key, DESIGN_DEFAULTS[key]), length_unit, f"[shaft_design] {key}")
+    # General tolerance on untoleranced diameters: +-0.005 in or +-0.1 mm unless given.
+    general = float(table["general_tolerance"]) * length_unit if "general_tolerance" in table else (
+        0.005 * 0.0254 if unit_system == "Imperial" else 1e-4)
+    if not general > 0:
+        raise ValueError("[shaft_design] general_tolerance must be positive")
+    settings["general_tolerance"] = general
+    for key in ("min_shoulder_ratio", "max_shoulder_ratio"):
+        settings[key] = float(table.get(key, DESIGN_DEFAULTS[key]))
+    if not 1 < settings["min_shoulder_ratio"] <= settings["max_shoulder_ratio"]:
+        raise ValueError("[shaft_design] needs 1 < min_shoulder_ratio <= max_shoulder_ratio")
+    return settings
+
+
+def load_gear_settings(table, unit_system, loads, bearings, target_fos):
+    """Validate the optional [gears] section and the per-gear inputs it needs; stresses to SI."""
+    _unknown_keys(table, GEAR_KEYS, "gears")
+    units = INPUT_UNITS[unit_system]
+    if "design_life" in table:
+        design_life = float(table["design_life"])
+    elif bearings is not None:
+        design_life = bearings["design_life"]      # same life as the bearings
+    else:
+        raise KeyError("[gears] needs design_life (hours) when the case has no [bearings] section")
+    if not (np.isfinite(design_life) and design_life > 0):
+        raise ValueError("[gears] design_life must be positive (hours)")
+    settings = {"design_life": design_life}
+    for key, default in GEAR_DEFAULTS.items():
+        scale = units["stress"] if key == "elastic_modulus" and key in table else 1.0
+        settings[key] = float(table.get(key, default)) * scale
+    if not 0.5 <= settings["reliability"] <= 0.9999:
+        raise ValueError("[gears] reliability must be between 0.5 and 0.9999")
+    if not 3 <= settings["quality"] <= 11:
+        raise ValueError("[gears] quality is the AGMA quality number Qv and must be between 3 and 11")
+    for key in ("overload_factor", "hardness", "elastic_modulus"):
+        if not settings[key] > 0:
+            raise ValueError(f"[gears] {key} must be positive")
+    for key in ("bending_strength", "contact_strength"):
+        settings[key] = float(table[key]) * units["stress"] if key in table else None
+        if settings[key] is not None and not settings[key] > 0:
+            raise ValueError(f"[gears] {key} must be positive")
+    # Equal margins on load: contact stress goes with the square root of load.
+    settings["bending_safety_factor"] = float(table.get("bending_safety_factor", target_fos))
+    settings["contact_safety_factor"] = float(table.get("contact_safety_factor", np.sqrt(target_fos)))
+    for key in ("bending_safety_factor", "contact_safety_factor"):
+        if not settings[key] > 0:
+            raise ValueError(f"[gears] {key} must be positive")
+    step = float(table["face_width_step"]) * units["length"] if "face_width_step" in table else (
+        0.125 * 0.0254 if unit_system == "Imperial" else 1e-3)
+    if not step > 0:
+        raise ValueError("[gears] face_width_step must be positive")
+    settings["face_width_step"] = step
+    for load in loads:
+        if load["type"] in ("driving gear", "driven gear"):
+            for key in ("teeth", "mate_teeth"):
+                if key not in load:
+                    raise KeyError(f"[gears] needs '{key}' on the {load['type']} in [[loads]]")
+    return settings
+
+
 def load_case(path):
     """Read a TOML case file, convert all dimensional inputs to SI, and validate."""
     path = Path(path)
@@ -224,6 +325,13 @@ def load_case(path):
                 g[key] = float(g[key])
                 if not g[key] >= 1:
                     raise ValueError(f"[[geometry]] {key} must be at least 1")
+        # Optional shaft-design details: what the section carries and its tolerance.
+        if "fit" in g:
+            g["fit"] = str(g["fit"]).strip().casefold()
+            if g["fit"] not in FITS:
+                raise ValueError(f"[[geometry]] fit must be one of {', '.join(FITS)}")
+        if "tolerance" in g:
+            g["tolerance"] = parse_tolerance(g["tolerance"], units["length"], "[[geometry]]")
     if not np.isclose(geometry[0]["start"], 0.0):
         raise ValueError("First [[geometry]] segment must start at 0")
     if not np.isclose(geometry[-1]["end"], length):
@@ -251,6 +359,27 @@ def load_case(path):
                 raise ValueError("[loads] gear diameter must be positive and finite")
             if not 0 < load["tooth_angle"] < 90:
                 raise ValueError("[loads] tooth_angle is the pressure angle and must be between 0 and 90 degrees")
+            # Helical gears: helix angle in degrees (0 or omitted = spur) and which way the thrust pushes the shaft.
+            load["helix_angle"] = float(load.get("helix_angle", 0.0))
+            if not 0 <= load["helix_angle"] < 60:
+                raise ValueError("[loads] helix_angle must be at least 0 and below 60 degrees")
+            thrust = str(load.get("thrust_direction", "+x")).strip().casefold()
+            if thrust not in ("+x", "-x"):
+                raise ValueError('[loads] thrust_direction must be "+x" or "-x"')
+            load["thrust_direction"] = 1 if thrust == "+x" else -1
+            # Gear rating inputs, used by [gears].
+            for key in ("teeth", "mate_teeth"):
+                if key in load:
+                    if float(load[key]) != int(load[key]) or int(load[key]) < 6:
+                        raise ValueError(f"[loads] {key} must be a whole number of teeth, at least 6")
+                    load[key] = int(load[key])
+            if "face_width" in load:
+                load["face_width"] = float(load["face_width"]) * units["length"]
+            for key in ("face_width", "J", "hardness"):
+                if key in load:
+                    load[key] = float(load[key])
+                    if not load[key] > 0:
+                        raise ValueError(f"[loads] gear {key} must be positive")
         if load["type"] == "driving gear":
             unit = str(load.get("power_unit", units["power_unit"]))
             if unit not in POWER_UNITS:
@@ -285,9 +414,19 @@ def load_case(path):
     if "keys" in raw:
         keys = load_key_settings(raw["keys"], unit_system, yield_strength, target_fos)
 
+    shaft_design = None
+    if "shaft_design" in raw:
+        shaft_design = load_shaft_design_settings(raw["shaft_design"], unit_system)
+
+    gears = None
+    if "gears" in raw:
+        gears = load_gear_settings(raw["gears"], unit_system, loads, bearings, target_fos)
+
     return {
         "bearings": bearings,
         "keys": keys,
+        "shaft_design": shaft_design,
+        "gears": gears,
         "case_path": path,
         "unit_system": unit_system,
         "length": length,

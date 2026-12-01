@@ -78,6 +78,9 @@ def print_report(solution):
     print(f"  Units  : {case['unit_system']} (terminal report)")
     print(f"  Plots  : {case['unit_system']}, as labeled")
     print("  Status : Global equilibrium verified")
+    if solution.design is not None:
+        print("  Shaft  : as designed - diameters sized by the solver from the [[geometry]] layout")
+        print_design_report(case, solution.design, units)
     print_table("CASE SUMMARY", headers, [
         row("Beam length", case["length"], "length"),
         row("Mesh spacing setting", case["mesh_density_factor"], "length"),
@@ -167,6 +170,8 @@ def print_report(solution):
         print_bearing_report(case, bearings, units)
     if solution.keys is not None:
         print_key_report(case, solution.keys, units)
+    if solution.gears is not None:
+        print_gear_report(case, solution.gears, units)
     print("=" * 78 + "\n")
 
 
@@ -324,12 +329,18 @@ def print_bearing_report(case, bearings, units):
         print('\n  No supports of type "bearing" in this case.')
         return
     force_unit = units.labels["force"]
+    thrust = any(b.get("axial_load", 0) > 0 for b in bearings["bearings"])
     print_table("MINIMUM BEARING RATING", (
         f"x [{units.labels['length']}]", f"Radial load [{force_unit}]",
+        *((f"Axial load [{force_unit}]",) if thrust else ()),
         f"Design load a_f*F [{force_unit}]", f"Min C10 [{force_unit}]",
     ), [(units.number(b["position"], "length"), units.number(b["radial_load"], "force"),
+         *((units.number(b["axial_load"], "force"),) if thrust else ()),
          units.number(b["design_load"], "force"), units.number(b["C10"], "force"))
         for b in bearings["bearings"]], left_columns=())
+    if thrust:
+        print("  C10 is sized on radial load only. For the bearing carrying axial load, work out the\n"
+              "  equivalent load Fe = X V Fr + Y Fa from the catalog and scale its C10 by Fe / Fr.")
 
 
 def print_key_report(case, keys, units):
@@ -376,3 +387,113 @@ def print_key_report(case, keys, units):
     print("  Keep the key no longer than the gear hub. The keyseat is a stress raiser that the\n"
           "  fatigue stage does not add by itself: set kf / kfs at the gear (Shigley Table 7-1\n"
           "  suggests 2.14 / 3.0 for an end-milled keyseat) to include it.")
+
+
+def print_design_report(case, design, units):
+    """As-designed shaft block: one row per section with its size and tolerance."""
+    imperial = case["unit_system"] == "Imperial"
+    scale, d_unit, length_unit = units.scales["diameter"], units.labels["diameter"], units.labels["length"]
+    decimals = 4 if imperial else 3
+
+    def deviation(value):
+        return f"{value / scale:+.{decimals}f}"
+
+    print_table(f"AS-DESIGNED SHAFT ({design.standard} standard sizes, "
+                f"{design.iterations} sizing pass{'es' if design.iterations != 1 else ''})", (
+        "#", f"From [{length_unit}]", f"To [{length_unit}]", "Fit", f"Layout d [{d_unit}]",
+        f"Required d [{d_unit}]", f"Design d [{d_unit}]", "Tolerance", f"Upper [{d_unit}]",
+        f"Lower [{d_unit}]", "Min FOS",
+    ), [(
+        str(number), units.number(s["start"], "length"), units.number(s["end"], "length"), s["fit"],
+        units.number(s["layout_diameter"], "diameter"), units.number(s["required_diameter"], "diameter"),
+        units.number(s["diameter"], "diameter"), s["tolerance"], deviation(s["upper"]), deviation(s["lower"]),
+        format_number(s["fos"]) if s["fos"] < 1000 else "> 1000",
+    ) for number, s in enumerate(design.sections, start=1)], left_columns=(3, 7))
+    print("  Layout d is the diameter written in the case file; Required d meets the target factor of\n"
+          "  safety; Design d is rounded up to a standard size and keeps the layout's shoulders.\n"
+          "  Everything below analyzes the Design d shaft.")
+    for warning in design.warnings:
+        print(f"  WARNING: {warning}")
+
+
+def print_gear_report(case, gears, units):
+    """Gear block: AGMA bending and contact rating, and the recommended face width."""
+    settings = case["gears"]
+    imperial = case["unit_system"] == "Imperial"
+    headers = ("Quantity", "Value", "Unit")
+    print("\n" + "-" * 78)
+    print("GEAR DESIGN - AGMA bending and contact rating (Shigley ch. 14)")
+    print("  Each gear on this shaft is rated against its mate. The mate itself is not rated.")
+    print("-" * 78)
+    print_table("GEAR DESIGN INPUTS", headers, [
+        ("Design life", format_number(settings["design_life"]), "h"),
+        ("Reliability", format_number(settings["reliability"]), "-"),
+        ("AGMA quality number Qv", format_number(settings["quality"]), "-"),
+        ("Overload factor Ko", format_number(settings["overload_factor"]), "-"),
+        ("Bending safety factor target SF", format_number(settings["bending_safety_factor"]), "-"),
+        ("Contact safety factor target SH", format_number(settings["contact_safety_factor"]), "-"),
+    ])
+    rows = gears["gears"]
+    if not rows:
+        print("\n  No gears in this case.")
+        return
+    length_unit, d_unit = units.labels["length"], units.labels["diameter"]
+    pitch_header = "Pd [teeth/in]" if imperial else "Module [mm]"
+
+    def pitch(g):
+        return format_number(g["transverse_pitch"] * 0.0254 if imperial else g["module"] * 1e3)
+
+    print_table("GEAR MESHES", (
+        f"x [{length_unit}]", "Gear", "Type", "Teeth", "Mate", pitch_header, "Helix [deg]",
+        f"Wt [{units.labels['force']}]", "V [m/s]", f"St [{units.labels['stress']}]",
+        f"Sc [{units.labels['stress']}]", "Kv", "KB", "KR", "YN", "ZN", "J", "I",
+    ), [(
+        units.number(g["position"], "length"), g["gear"], g["kind"], str(g["teeth"]), str(g["mate_teeth"]),
+        pitch(g), format_number(g["helix_angle"]), units.number(g["Wt"], "force"), format_number(g["velocity"]),
+        units.number(g["St"], "stress"), units.number(g["Sc"], "stress"),
+        *(format_number(g[k]) if np.isfinite(g[k]) else "-" for k in ("Kv", "KB", "KR", "YN", "ZN")),
+        format_number(g["J"]) + ("*" if g["J_estimated"] else ""), format_number(g["I"]),
+    ) for g in rows], left_columns=(1, 2))
+    if any(g["J_estimated"] for g in rows):
+        print("  * J estimated from a 20 deg full-depth spur table (conservative for helical gears).\n"
+              "    Read J from AGMA 908-B89 or Shigley Figs 14-6 to 14-8 and set J on the gear.")
+
+    def value(g, key, quantity="diameter"):
+        return units.number(g[key], quantity) if key in g and np.isfinite(g[key]) else "-"
+
+    def life(g):
+        if "life_hours" not in g:
+            return "-"
+        if g["life_below_range"]:
+            return f"< {1e7 / g['cycles'] * settings['design_life']:.3g}"
+        return f"{g['life_hours']:.3g}" if g["life_hours"] < 1e9 else "> 1e9"
+
+    print_table("GEAR RATING", (
+        f"x [{length_unit}]", f"Min face width [{d_unit}]", f"Face width used [{d_unit}]", "Source",
+        f"3p to 5p [{d_unit}]", f"Bending [{units.labels['stress']}]", "SF",
+        f"Contact [{units.labels['stress']}]", "SH", "Life at targets [h]", "Status",
+    ), [(
+        units.number(g["position"], "length"), value(g, "face_width_required"), value(g, "face_width"),
+        "given" if g["face_width_given"] else "recommended",
+        (f"{units.number(g['face_width_range'][0], 'diameter')} - "
+         f"{units.number(g['face_width_range'][1], 'diameter')}") if "face_width_range" in g else "-",
+        value(g, "bending_stress", "stress"), format_number(g["SF"]) if "SF" in g else "-",
+        value(g, "contact_stress", "stress"), format_number(g["SH"]) if "SH" in g else "-",
+        life(g), g["status"],
+    ) for g in rows], left_columns=(3, 10))
+    print("  Min face width meets both safety factor targets at the design life; a recommended width\n"
+          "  is that value rounded up. Set face_width on a gear to rate that width instead.")
+    statuses = {g["status"] for g in rows}
+    if "FAILS" in statuses:
+        print("  FAILS: the given face width does not reach a target safety factor at the design life.")
+    if "SHAFT TOO BIG" in statuses:
+        print("  SHAFT TOO BIG: the shaft diameter at that gear reaches the gear's root circle, so no rim\n"
+              "  is left. The gear needs a larger pitch diameter for this shaft and torque.")
+    if any(np.isfinite(g["KB"]) and g["KB"] > 1 for g in rows):
+        print("  KB > 1: the rim between the tooth roots and the shaft is thin (backup ratio below 1.2).")
+    if "NO WIDTH WORKS" in statuses:
+        print("  NO WIDTH WORKS: no face width reaches the targets. Use a larger pitch diameter, a\n"
+              "  coarser pitch, or a harder material.")
+    if statuses & {"narrow (< 3p)", "wide (> 5p)"}:
+        print("  Face widths outside 3 to 5 circular pitches are flagged: change the pitch (tooth count)\n"
+              "  or the material to bring the width into that range.")

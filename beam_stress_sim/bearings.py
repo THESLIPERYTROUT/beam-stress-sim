@@ -33,17 +33,23 @@ def required_c10(design_load, settings):
 
 
 def compute_bearings(case, all_loads):
-    """Radial load and minimum C10 at every "bearing" support, from the solved reactions."""
+    """
+    Radial load and minimum C10 at every bearing support, from the solved reactions.
+
+    C10 is sized on the radial load alone. A thrust bearing's axial load is
+    reported so an equivalent load can be worked out from the catalog's X, Y factors.
+    """
     settings = case["bearings"]
     rows = []
     for support in case["supports"]:
-        if support["type"] != "bearing":
+        if support["type"] not in ("bearing", "thrust bearing"):
             continue
         force = np.sum([load["force"] for load in all_loads
                         if load["type"] == "reaction" and load["position"] == support["position"]], axis=0)
         radial = float(np.hypot(force[1], force[2]))
         sizing = required_c10(radial, settings)
         rows.append({"position": support["position"], "radial_load": radial,
+                     "axial_load": float(abs(force[0])),
                      "design_load": settings["application_factor"] * radial,
                      "C10": float(sizing["C10"])})
     sizing = required_c10(0.0, settings)

@@ -20,7 +20,8 @@ def solve_reactions(all_loads, supports):
     """
     Support reactions from the six global equilibrium equations (moments about x = 0).
 
-    A bearing reacts Fy and Fz; a fixed support reacts all six components.
+    A bearing reacts Fy and Fz, a thrust bearing Fx as well, and a fixed
+    support all six components.
     Returns one "reaction" load per unknown.
     """
     statics_solver_matrix = []
@@ -37,6 +38,11 @@ def solve_reactions(all_loads, supports):
             statics_solver_matrix.append(col_Fz)
             unknowns.append({"dof": "Fy", "position": d})
             unknowns.append({"dof": "Fz", "position": d})
+        elif support["type"] == "thrust bearing":
+            # A bearing that also locates the shaft axially (takes helical gear thrust).
+            d = support["position"]
+            statics_solver_matrix.extend(([1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, d], [0, 0, 1, 0, -d, 0]))
+            unknowns.extend({"dof": dof, "position": d} for dof in ("Fx", "Fy", "Fz"))
         elif support["type"] == "fixed":
             d = support["position"]
 

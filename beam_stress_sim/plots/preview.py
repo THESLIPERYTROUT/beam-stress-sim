@@ -66,7 +66,7 @@ def plot_beam_preview(case):
         x = s["position"]
         y0 = -section_at(x, geometry)["diameter"] / 2
         label = f"{s['type']}\nx = {format_number(x)} {units.labels['length']}"
-        if s["type"] == "bearing":
+        if "bearing" in s["type"]:
             ax.add_patch(plt.Polygon([[x, y0], [x - tri_w, y0 - tri_h], [x + tri_w, y0 - tri_h]],
                                      closed=True, facecolor="white", edgecolor="black", linewidth=1.2, zorder=5))
             ax.text(x, y0 - tri_h - 0.2 * h, label, ha=edge_align(x, length), va="top", fontsize=8, bbox=text_box, zorder=6)
